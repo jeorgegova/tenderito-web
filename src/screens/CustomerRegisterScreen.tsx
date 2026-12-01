@@ -13,7 +13,7 @@ import { DynamicBrandCurves } from '../components/ui/DynamicBrandCurves';
 import { Input } from '../components/ui/Input';
 import { showAlert } from '../utils/alert';
 import { showToast } from '../utils/toast';
-import { customerAuthEmail } from '../lib/customerAuth';
+import { customerAuthEmail, getFriendlyActivationError } from '../lib/customerAuth';
 import { supabase } from '../lib/supabase';
 import { findCustomerForActivation } from '../services/customerPortal';
 import { Colors, Radius } from '../theme';
@@ -154,7 +154,7 @@ export function CustomerRegisterScreen() {
     } catch (error: any) {
       showAlert({
         title: 'No se pudo consultar',
-        message: error?.message ?? 'Intenta de nuevo',
+        message: getFriendlyActivationError(error?.message),
         type: 'destructive',
       });
     } finally {
@@ -175,6 +175,29 @@ export function CustomerRegisterScreen() {
       return showAlert({
         title: 'Verifica los campos',
         message: firstError,
+        type: 'warning',
+      });
+    }
+
+    if (customer?.phone_masked === 'Sin teléfono') {
+      return showAlert({
+        title: 'Sin celular registrado',
+        message:
+          'Tu ficha en la tienda aún no tiene un número de celular registrado. Pídele a tu tendero que agregue tu celular para poder activar tu cuenta.',
+        type: 'warning',
+      });
+    }
+
+    const cleanInputPhone = phone.replace(/\D/g, '');
+    const maskedPrefix = (customer?.phone_masked || '').replace(/\D/g, '');
+    if (
+      maskedPrefix.length >= 4 &&
+      !cleanInputPhone.startsWith(maskedPrefix) &&
+      !(`57${cleanInputPhone}`).startsWith(maskedPrefix)
+    ) {
+      return showAlert({
+        title: 'Celular no coincide',
+        message: `El número que ingresaste no coincide con el celular registrado en la tienda (empieza por ${customer.phone_masked}). Verifica el número o pídele a tu tendero que lo actualice.`,
         type: 'warning',
       });
     }
@@ -221,7 +244,7 @@ export function CustomerRegisterScreen() {
       }
       return showAlert({
         title: 'No se pudo activar',
-        message: error?.message ?? 'Intenta de nuevo',
+        message: getFriendlyActivationError(error?.message, customer?.phone_masked),
         type: 'destructive',
       });
     }
@@ -342,9 +365,11 @@ export function CustomerRegisterScreen() {
           <Input
             label="Número de documento"
             value={document}
-            onChange={e => setDocument(e.target.value)}
+            onChange={e => setDocument(e.target.value.replace(/\D/g, ''))}
             onBlur={() => handleBlur('document')}
             error={touched.document ? errors.document : undefined}
+            inputMode="numeric"
+            pattern="[0-9]*"
             placeholder="Ej: 1020304050"
             disabled={!!customer}
           />
@@ -376,11 +401,11 @@ export function CustomerRegisterScreen() {
                   </span>
                 </div>
                 <div style={{ fontSize: 16, fontWeight: 800, color: Colors.text }}>
-                  {customer.name}
+                  {customer.name_masked || customer.name}
                 </div>
-                {customer.phone && (
+                {(customer.phone_masked || customer.phone) && (
                   <div style={{ fontSize: 13, color: Colors.textSecondary, fontWeight: 500 }}>
-                    Teléfono registrado: {customer.phone}
+                    Teléfono registrado: {customer.phone_masked || customer.phone}
                   </div>
                 )}
               </div>
