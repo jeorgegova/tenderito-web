@@ -19,6 +19,12 @@ import { MagnetRoleSwitch } from '../components/ui/MagnetRoleSwitch';
 import { DynamicBrandCurves } from '../components/ui/DynamicBrandCurves';
 import { showAlert } from '../utils/alert';
 import { supabase } from '../lib/supabase';
+import {
+  sendFirebaseSmsOtp,
+  confirmFirebaseSmsOtp,
+  clearRecaptcha,
+} from '../services/firebasePhoneAuth';
+import type { ConfirmationResult } from 'firebase/auth';
 import { Colors } from '../theme';
 import nuevoLogo from '../assets/NuevoLogo.png';
 
@@ -38,9 +44,13 @@ export function ForgotPasswordScreen() {
   const [newPasswordStore, setNewPasswordStore] = useState('');
   const [confirmPasswordStore, setConfirmPasswordStore] = useState('');
 
-  // Estado Cliente
+  // Estado Cliente (con verificación SMS Firebase)
   const [document, setDocument] = useState(initialDoc);
   const [phone, setPhone] = useState('');
+  const [stepCust, setStepCust] = useState<'request' | 'verify'>('request');
+  const [smsCodeCust, setSmsCodeCust] = useState('');
+  const [smsConfirmation, setSmsConfirmation] = useState<ConfirmationResult | null>(null);
+  const [verifiedPhoneE164, setVerifiedPhoneE164] = useState('');
   const [newPasswordCust, setNewPasswordCust] = useState('');
   const [confirmPasswordCust, setConfirmPasswordCust] = useState('');
 
@@ -177,8 +187,8 @@ export function ForgotPasswordScreen() {
     }
   }
 
-  // ─── 3. Flujo Cliente: Validar Cédula + Celular y actualizar contraseña ──────
-  async function handleResetCustomerPassword() {
+  // ─── 3. Flujo Cliente: Paso 1 - Validar datos y enviar SMS con Firebase ─────
+  async function handleSendCustomerSms() {
     const cleanDoc = document.trim();
     const cleanPhone = phone.trim();
 
@@ -193,7 +203,66 @@ export function ForgotPasswordScreen() {
     if (!cleanPhone || cleanPhone.length < 7) {
       return showAlert({
         title: 'Faltan datos',
-        message: 'Confirma el número de celular registrado en tu cuenta.',
+        message: 'Ingresa el número de celular registrado en tu cuenta.',
+        type: 'warning',
+      });
+    }
+
+    setLoading(true);
+    try {
+      // 1. Validar que el cliente exista y el celular coincida antes de enviar SMS
+      const { data: checkData, error: checkErr } = await supabase.rpc(
+        'verify_customer_for_sms_reset',
+        {
+          p_document_number: cleanDoc,
+          p_phone: cleanPhone,
+        },
+      );
+
+      if (checkErr) throw checkErr;
+      if (!checkData?.success || !checkData?.phone_e164) {
+        throw new Error(checkData?.error || 'Los datos ingresados no coinciden con ninguna cuenta.');
+      }
+
+      // 2. Enviar código OTP por SMS vía Firebase Phone Auth
+      const confirmation = await sendFirebaseSmsOtp(checkData.phone_e164, 'recaptcha-container');
+      setSmsConfirmation(confirmation);
+      setVerifiedPhoneE164(checkData.phone_e164);
+      setStepCust('verify');
+
+      showAlert({
+        title: '¡SMS enviado!',
+        message: `Enviamos un código de 6 dígitos por mensaje de texto a tu celular ${cleanPhone}.`,
+        type: 'success',
+      });
+    } catch (err: any) {
+      clearRecaptcha();
+      const rawMsg = String(err?.message || '').toLowerCase();
+      let friendly = err?.message || 'No se pudo enviar el SMS. Intenta de nuevo.';
+      if (rawMsg.includes('too-many-requests') || rawMsg.includes('quota-exceeded')) {
+        friendly = 'Se alcanzó el límite temporal de envíos SMS. Espera unos minutos e intenta de nuevo.';
+      } else if (rawMsg.includes('invalid-phone-number')) {
+        friendly = 'El formato del número celular no es válido para recibir SMS.';
+      }
+      showAlert({
+        title: 'No se pudo enviar el código',
+        message: friendly,
+        type: 'destructive',
+      });
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // ─── 4. Flujo Cliente: Paso 2 - Confirmar código SMS y cambiar contraseña ───
+  async function handleConfirmCustomerSmsReset() {
+    const cleanDoc = document.trim();
+    const cleanCode = smsCodeCust.trim();
+
+    if (cleanCode.length < 6) {
+      return showAlert({
+        title: 'Código incompleto',
+        message: 'Ingresa el código de 6 dígitos que recibiste por SMS.',
         type: 'warning',
       });
     }
@@ -214,18 +283,27 @@ export function ForgotPasswordScreen() {
       });
     }
 
+    if (!smsConfirmation) {
+      return showAlert({
+        title: 'Sesión expirada',
+        message: 'Vuelve a solicitar el código SMS.',
+        type: 'warning',
+      });
+    }
+
     setLoading(true);
     try {
-      const { data, error } = await supabase.rpc('reset_customer_password', {
-        p_document_number: cleanDoc,
-        p_phone: cleanPhone,
-        p_new_password: newPasswordCust,
+      const firebaseIdToken = await confirmFirebaseSmsOtp(smsConfirmation, cleanCode);
+
+      const { data, error } = await supabase.functions.invoke('reset-customer-password-sms', {
+        body: {
+          documentNumber: cleanDoc,
+          newPassword: newPasswordCust,
+          firebaseIdToken,
+        },
       });
 
-      if (error) {
-        throw error;
-      }
-
+      if (error) throw error;
       if (data && !data.success) {
         throw new Error(data.error || 'No fue posible restablecer la contraseña.');
       }
@@ -242,9 +320,16 @@ export function ForgotPasswordScreen() {
         ],
       });
     } catch (err: any) {
+      const rawMsg = String(err?.message || '').toLowerCase();
+      let friendly = err?.message || 'El código SMS es incorrecto o venció.';
+      if (rawMsg.includes('invalid-verification-code')) {
+        friendly = 'El código SMS ingresado es incorrecto. Revísalo e intenta de nuevo.';
+      } else if (rawMsg.includes('code-expired')) {
+        friendly = 'El código SMS venció. Solicita uno nuevo.';
+      }
       showAlert({
         title: 'No se pudo restablecer',
-        message: err?.message || 'Verifica tus datos o pídele a tu tendero que confirme tu celular.',
+        message: friendly,
         type: 'destructive',
       });
     } finally {
@@ -468,51 +553,129 @@ export function ForgotPasswordScreen() {
 
           {/* ─── VISTA CLIENTE ─── */}
           {role === 'customer' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <Input
-                label="Número de documento"
-                value={document}
-                onChange={e => setDocument(e.target.value)}
-                placeholder="Tu cédula"
-                disabled={loading}
-              />
+            <>
+              <div id="recaptcha-container" />
+              {stepCust === 'request' ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                  <Input
+                    label="Número de documento"
+                    value={document}
+                    onChange={e => setDocument(e.target.value.replace(/\D/g, ''))}
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    placeholder="Tu cédula"
+                    disabled={loading}
+                  />
 
-              <Input
-                label="Celular registrado"
-                value={phone}
-                onChange={e => setPhone(e.target.value)}
-                placeholder="Ej: 3001234567"
-                disabled={loading}
-              />
+                  <Input
+                    label="Celular registrado"
+                    value={phone}
+                    onChange={e => setPhone(e.target.value.replace(/\D/g, ''))}
+                    inputMode="tel"
+                    placeholder="Ej: 3001234567"
+                    disabled={loading}
+                  />
 
-              <Input
-                label="Nueva contraseña"
-                value={newPasswordCust}
-                onChange={e => setNewPasswordCust(e.target.value)}
-                type="password"
-                placeholder="Mínimo 6 caracteres"
-              />
+                  <Button
+                    title={loading ? 'Enviando SMS…' : 'Enviar código por SMS'}
+                    onPress={handleSendCustomerSms}
+                    disabled={loading}
+                    icon={<IoCallOutline size={18} />}
+                  />
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                  <div
+                    style={{
+                      padding: 12,
+                      borderRadius: 12,
+                      backgroundColor: '#E3F8EC',
+                      border: '1px solid #B6E8CA',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                    }}>
+                    <IoCheckmarkCircle size={18} color={Colors.success} />
+                    <span style={{ fontSize: 12.5, color: Colors.text, fontWeight: 600 }}>
+                      Código SMS enviado a {verifiedPhoneE164 || phone}
+                    </span>
+                  </div>
 
-              <Input
-                label="Confirmar nueva contraseña"
-                value={confirmPasswordCust}
-                onChange={e => setConfirmPasswordCust(e.target.value)}
-                error={
-                  confirmPasswordCust.length > 0 && confirmPasswordCust !== newPasswordCust
-                    ? 'Las contraseñas no coinciden'
-                    : undefined
-                }
-                type="password"
-                placeholder="Repite la contraseña"
-              />
+                  <Input
+                    label="Código SMS de 6 dígitos"
+                    value={smsCodeCust}
+                    onChange={e => setSmsCodeCust(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    inputMode="numeric"
+                    placeholder="Ej: 123456"
+                    disabled={loading}
+                  />
 
-              <Button
-                title={loading ? 'Restableciendo…' : 'Restablecer contraseña'}
-                onPress={handleResetCustomerPassword}
-                disabled={loading}
-                icon={<IoLockClosedOutline size={18} />}
-              />
-            </div>
+                  <Input
+                    label="Nueva contraseña"
+                    value={newPasswordCust}
+                    onChange={e => setNewPasswordCust(e.target.value)}
+                    type="password"
+                    placeholder="Mínimo 6 caracteres"
+                  />
+
+                  <Input
+                    label="Confirmar nueva contraseña"
+                    value={confirmPasswordCust}
+                    onChange={e => setConfirmPasswordCust(e.target.value)}
+                    error={
+                      confirmPasswordCust.length > 0 && confirmPasswordCust !== newPasswordCust
+                        ? 'Las contraseñas no coinciden'
+                        : undefined
+                    }
+                    type="password"
+                    placeholder="Repite la contraseña"
+                  />
+
+                  <Button
+                    title={loading ? 'Actualizando…' : 'Verificar SMS y cambiar contraseña'}
+                    onPress={handleConfirmCustomerSmsReset}
+                    disabled={loading}
+                    icon={<IoLockClosedOutline size={18} />}
+                  />
+
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4 }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStepCust('request');
+                        setSmsCodeCust('');
+                        setSmsConfirmation(null);
+                      }}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        color: Colors.textSecondary,
+                        fontSize: 12.5,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        padding: 0,
+                      }}>
+                      Cambiar datos
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSendCustomerSms}
+                      disabled={loading}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        color: Colors.primary,
+                        fontSize: 12.5,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        padding: 0,
+                      }}>
+                      Reenviar SMS
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
           )}
 
           <div
