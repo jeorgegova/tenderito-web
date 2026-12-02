@@ -20,6 +20,7 @@ import { ReportsScreen } from '../screens/ReportsScreen';
 import { NewCreditScreen } from '../screens/NewCreditScreen';
 import { NewPaymentScreen } from '../screens/NewPaymentScreen';
 import { CustomerHomeScreen } from '../screens/CustomerHomeScreen';
+import { QrRedirectScreen } from '../screens/QrRedirectScreen';
 
 export function RootNavigator() {
   const { isLoading, isAuthenticated, userType } = useAuth();
@@ -63,6 +64,8 @@ export function RootNavigator() {
         <Route path="/customer-register" element={<CustomerRegisterScreen />} />
         <Route path="/forgot-password" element={<ForgotPasswordScreen />} />
         <Route path="/reset-password" element={<ResetPasswordScreen />} />
+      <Route path="/qr" element={<QrRedirectScreen />} />
+        <Route path="/qr" element={<QrRedirectScreen />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     );
@@ -73,6 +76,8 @@ export function RootNavigator() {
       <Routes>
         <Route path="/" element={<CustomerHomeScreen />} />
         <Route path="/reset-password" element={<ResetPasswordScreen />} />
+      <Route path="/qr" element={<QrRedirectScreen />} />
+        <Route path="/qr" element={<QrRedirectScreen />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     );
@@ -91,6 +96,7 @@ export function RootNavigator() {
         <Route path="/profile" element={<ProfileScreen />} />
       </Route>
       <Route path="/reset-password" element={<ResetPasswordScreen />} />
+      <Route path="/qr" element={<QrRedirectScreen />} />
       <Route path="/customers/:id/history" element={<CustomerHistoryScreen />} />
       <Route path="/clientes/:id/historial" element={<CustomerHistoryScreen />} />
       <Route path="/free-portfolio" element={<FreePortfolioScreen />} />

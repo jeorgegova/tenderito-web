@@ -5,6 +5,7 @@ import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { DynamicBrandCurves } from '../components/ui/DynamicBrandCurves';
 import { Input } from '../components/ui/Input';
+import { PrivacyPolicyConsent } from '../components/ui/PrivacyPolicyConsent';
 import { showAlert } from '../components/ui/AlertModal';
 import { supabase } from '../lib/supabase';
 import { Colors } from '../theme';
@@ -18,6 +19,7 @@ export function RegisterScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
   const [loading, setLoading] = useState(false);
 
   // Validación estilo Formik (touched + errors en tiempo real)
@@ -100,6 +102,14 @@ export function RegisterScreen() {
       return showAlert({
         title: 'Verifica los campos',
         message: firstError,
+        type: 'warning',
+      });
+    }
+
+    if (!acceptedPrivacy) {
+      return showAlert({
+        title: 'Políticas de privacidad',
+        message: 'Debes aceptar las Políticas de privacidad para crear tu tienda.',
         type: 'warning',
       });
     }
@@ -347,10 +357,15 @@ export function RegisterScreen() {
             }}
           />
 
+          <PrivacyPolicyConsent
+            accepted={acceptedPrivacy}
+            onToggle={setAcceptedPrivacy}
+          />
+
           <Button
             title={loading ? 'Creando cuenta…' : 'Crear mi tienda gratis'}
             onPress={onRegister}
-            disabled={loading}
+            disabled={loading || !acceptedPrivacy}
           />
 
           <div style={{ textAlign: 'center', marginTop: 4 }}>

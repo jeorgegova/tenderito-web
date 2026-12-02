@@ -11,6 +11,7 @@ import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { DynamicBrandCurves } from '../components/ui/DynamicBrandCurves';
 import { Input } from '../components/ui/Input';
+import { PrivacyPolicyConsent } from '../components/ui/PrivacyPolicyConsent';
 import { showAlert } from '../utils/alert';
 import { showToast } from '../utils/toast';
 import { customerAuthEmail, getFriendlyActivationError } from '../lib/customerAuth';
@@ -25,6 +26,7 @@ export function CustomerRegisterScreen() {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
   const [customer, setCustomer] = useState<any>(null);
   const [loading, setLoading] = useState(false);
 
@@ -198,6 +200,14 @@ export function CustomerRegisterScreen() {
       return showAlert({
         title: 'Celular no coincide',
         message: `El número que ingresaste no coincide con el celular registrado en la tienda (empieza por ${customer.phone_masked}). Verifica el número o pídele a tu tendero que lo actualice.`,
+        type: 'warning',
+      });
+    }
+
+    if (!acceptedPrivacy) {
+      return showAlert({
+        title: 'Políticas de privacidad',
+        message: 'Debes aceptar las Políticas de privacidad para activar tu cuenta.',
         type: 'warning',
       });
     }
@@ -460,10 +470,15 @@ export function CustomerRegisterScreen() {
                 }}
               />
 
+              <PrivacyPolicyConsent
+                accepted={acceptedPrivacy}
+                onToggle={setAcceptedPrivacy}
+              />
+
               <Button
                 title={loading ? 'Activando cuenta…' : 'Activar mi cuenta'}
                 onPress={activate}
-                disabled={loading}
+                disabled={loading || !acceptedPrivacy}
               />
             </div>
           )}
