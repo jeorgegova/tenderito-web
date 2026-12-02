@@ -39,8 +39,8 @@ export function RegisterScreen() {
     const cleanPhone = phone.replace(/[^0-9]/g, '');
     if (!cleanPhone) {
       errs.phone = 'El teléfono de contacto es requerido';
-    } else if (cleanPhone.length < 7) {
-      errs.phone = 'Ingresa un número de teléfono válido (mínimo 7 dígitos)';
+    } else if (cleanPhone.length < 10 || cleanPhone.length > 12) {
+      errs.phone = 'El teléfono debe tener entre 10 y 12 dígitos';
     }
     if (!merchantName.trim()) {
       errs.merchantName = 'Tu nombre completo es requerido';

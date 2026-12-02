@@ -230,6 +230,15 @@ export function CreateCustomerModal({
         'Faltan datos',
         'Nombre, identificación y teléfono son obligatorios',
       );
+    } else {
+      const cleanDoc = documentNumber.replace(/\D/g, '');
+      const cleanPhone = phone.replace(/\D/g, '');
+      if (cleanDoc.length > 12) {
+        return showAlert('Documento inválido', 'El documento debe tener máximo 12 dígitos');
+      }
+      if (cleanPhone.length < 10 || cleanPhone.length > 12) {
+        return showAlert('Teléfono inválido', 'El teléfono debe tener entre 10 y 12 dígitos');
+      }
     }
 
     setSaving(true);
@@ -842,8 +851,9 @@ export function CreateCustomerModal({
                 type="tel"
                 inputMode="numeric"
                 pattern="[0-9]*"
+                maxLength={12}
                 onChange={e => {
-                  const val = e.target.value.replace(/[^0-9]/g, '');
+                  const val = e.target.value.replace(/[^0-9]/g, '').slice(0, 12);
                   setDocumentNumber(val);
                   setVerified(false);
                 }}
