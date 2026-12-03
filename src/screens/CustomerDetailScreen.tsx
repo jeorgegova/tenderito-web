@@ -1649,10 +1649,10 @@ export function CustomerDetailScreen() {
                   }}>
                   Limpiar búsqueda
                 </button>
-              ) : selectedMonth !== 'all' && allMovements.length > 0 ? (
+              ) : selectedMonth !== 'all' ? (
                 <button
                   type="button"
-                  onClick={() => setSelectedMonth('all')}
+                  onClick={() => setIsMonthModalVisible(true)}
                   style={{
                     marginTop: 10,
                     padding: '6px 14px',
@@ -1664,7 +1664,7 @@ export function CustomerDetailScreen() {
                     color: '#9A3412',
                     cursor: 'pointer',
                   }}>
-                  Ver historial completo ({allMovements.length})
+                  Seleccionar otro mes
                 </button>
               ) : null}
             </div>

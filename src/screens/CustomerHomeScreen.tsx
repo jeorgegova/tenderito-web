@@ -1434,9 +1434,9 @@ export function CustomerHomeScreen() {
                     }}>
                     Limpiar búsqueda
                   </button>
-                ) : selectedMonth !== 'all' && storeMovements.length > 0 ? (
+                ) : selectedMonth !== 'all' ? (
                   <button
-                    onClick={() => handleSelectMonth('all')}
+                    onClick={handleOpenMonthPicker}
                     style={{
                       marginTop: 10,
                       padding: '6px 14px',
@@ -1448,7 +1448,7 @@ export function CustomerHomeScreen() {
                       fontWeight: 700,
                       cursor: 'pointer',
                     }}>
-                    Ver historial completo ({storeMovements.length})
+                    Seleccionar otro mes
                   </button>
                 ) : null}
               </div>

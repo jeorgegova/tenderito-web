@@ -237,7 +237,7 @@ export function CreateCustomerModal({
         return showAlert('Documento inválido', 'El documento debe tener máximo 12 dígitos');
       }
       if (cleanPhone.length < 10 || cleanPhone.length > 12) {
-        return showAlert('Teléfono inválido', 'El teléfono debe tener entre 10 y 12 dígitos');
+        return showAlert('Teléfono inválido', 'El celular debe tener entre 10 y 12 dígitos');
       }
     }
 

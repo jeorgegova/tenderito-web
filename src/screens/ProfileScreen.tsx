@@ -1,4 +1,5 @@
 import { useEffect, useState, useLayoutEffect } from 'react';
+import { getSupportWhatsApp } from '../services/plans';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { resetScroll } from '../components/ui/ScrollToTop';
@@ -733,6 +734,29 @@ export function ProfileScreen() {
             onPress={() => confirmLogout()}
             icon={<IoLogOutOutline size={20} color={Colors.destructive} />}
           />
+        </div>
+
+        {/* Contactar con soporte */}
+        <div style={{ marginTop: 12, textAlign: 'center' }}>
+          <button
+            type="button"
+            onClick={async () => {
+              const phone = await getSupportWhatsApp();
+              const msg = encodeURIComponent('Hola, necesito ayuda con mi cuenta en Tenderito.');
+              window.open(`https://wa.me/${phone}?text=${msg}`, '_blank', 'noopener,noreferrer');
+            }}
+            style={{
+              background: 'none',
+              border: 'none',
+              color: Colors.primary,
+              fontSize: 12.5,
+              fontWeight: 700,
+              cursor: 'pointer',
+              padding: '4px 8px',
+              textDecoration: 'underline',
+            }}>
+            ¿Necesitas ayuda? Contactar con soporte
+          </button>
         </div>
 
         {/* Modal de configuración de notificaciones */}

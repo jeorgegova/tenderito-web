@@ -15,6 +15,7 @@ import { supabase } from '../lib/supabase';
 import { customerAuthEmail } from '../lib/customerAuth';
 import { EXPLICIT_LOGOUT_STORAGE_KEY } from '../services/sessionPersistence';
 import { Colors, Radius } from '../theme';
+import { getSupportWhatsApp } from '../services/plans';
 import { getAppVersion } from '../services/deviceService';
 import fondoLogin from '../assets/FondoLogin.png';
 import nuevoLogo from '../assets/NuevoLogo.png';
@@ -295,6 +296,25 @@ export function LoginScreen() {
             </span>
           </div>
         </div>
+        <button
+          type="button"
+          onClick={async () => {
+            const phone = await getSupportWhatsApp();
+            const msg = encodeURIComponent('Hola, necesito ayuda para ingresar a Tenderito.');
+            window.open(`https://wa.me/${phone}?text=${msg}`, '_blank', 'noopener,noreferrer');
+          }}
+          style={{
+            background: 'none',
+            border: 'none',
+            color: Colors.primary,
+            fontSize: 12.5,
+            fontWeight: 700,
+            cursor: 'pointer',
+            padding: '4px 8px',
+            textDecoration: 'underline',
+          }}>
+          ¿Necesitas ayuda? Contactar con soporte
+        </button>
         <span style={{ fontSize: 11, color: Colors.textMuted, fontWeight: 600 }}>
           Versión {appVersion}
         </span>
