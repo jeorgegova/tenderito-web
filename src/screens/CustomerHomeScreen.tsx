@@ -2397,13 +2397,31 @@ export function CustomerHomeScreen() {
           )}
 
         {/* Botón inferior de cerrar sesión */}
-        <div style={{ marginTop: 8, display: 'flex', justifyContent: 'center' }}>
+        <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
           <Button
             title="Cerrar sesión"
             variant="ghost"
             onPress={handleLogout}
             style={{ padding: '8px 20px' }}
           />
+          <button
+            type="button"
+            onClick={() => {
+              const msg = encodeURIComponent('Hola, necesito ayuda con mi cuenta de cliente en Tenderito.');
+              window.open(`https://wa.me/573128470944?text=${msg}`, '_blank', 'noopener,noreferrer');
+            }}
+            style={{
+              background: 'none',
+              border: 'none',
+              color: Colors.primary,
+              fontSize: 12.5,
+              fontWeight: 700,
+              cursor: 'pointer',
+              padding: '4px 8px',
+              textDecoration: 'underline',
+            }}>
+            ¿Necesitas ayuda? Contactar con soporte
+          </button>
         </div>
       </div>
     )}

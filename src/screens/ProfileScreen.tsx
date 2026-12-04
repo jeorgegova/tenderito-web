@@ -69,6 +69,8 @@ export function ProfileScreen() {
   const { data, refetch: refetchProfile } = useQuery({
     queryKey: ['profile'],
     queryFn: fetchProfile,
+    staleTime: 0,
+    refetchOnMount: 'always',
   });
 
   const { data: plans = [] } = useQuery({
@@ -79,11 +81,15 @@ export function ProfileScreen() {
   const { data: userStores = [], refetch: refetchStores } = useQuery({
     queryKey: ['user-stores'],
     queryFn: fetchUserStores,
+    staleTime: 0,
+    refetchOnMount: 'always',
   });
 
   const { data: currentStoreId, refetch: refetchActiveStore } = useQuery({
     queryKey: ['active-store-id'],
     queryFn: getActiveStoreId,
+    staleTime: 0,
+    refetchOnMount: 'always',
   });
 
   const activeStore = userStores.find(s => s.store_id === currentStoreId) || userStores[0];

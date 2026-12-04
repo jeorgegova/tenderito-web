@@ -45,6 +45,11 @@ export function CustomerHistoryScreen() {
     queryKey: ['customer-global-history', id],
     queryFn: () => fetchGlobalCustomerHistory(id!),
     enabled: Boolean(id),
+    retry: false,
+    networkMode: 'always',
+    gcTime: 0,
+    staleTime: 0,
+    refetchOnMount: 'always',
   });
 
   const stores = history.data?.stores ?? [];
@@ -377,6 +382,32 @@ export function CustomerHistoryScreen() {
         {history.isLoading ? (
           <Card style={{ textAlign: 'center', padding: 20 }}>
             <span style={{ fontSize: 13, color: Colors.textSecondary }}>Cargando historial…</span>
+          </Card>
+        ) : history.isError ? (
+          <Card style={{ textAlign: 'center', padding: 24, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
+            <IoAlertCircle size={32} color={Colors.primary} />
+            <div style={{ fontSize: 15, fontWeight: 800, color: Colors.text }}>
+              Se requiere conexión a internet
+            </div>
+            <div style={{ fontSize: 13, color: Colors.textSecondary, maxWidth: 280 }}>
+              Conéctate a internet para consultar el historial actualizado entre tiendas de este cliente.
+            </div>
+            <button
+              type="button"
+              onClick={() => history.refetch()}
+              style={{
+                marginTop: 4,
+                padding: '8px 18px',
+                borderRadius: 10,
+                backgroundColor: Colors.primary,
+                border: 'none',
+                color: '#FFFFFF',
+                fontSize: 13,
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}>
+              Reintentar
+            </button>
           </Card>
         ) : stores.length === 0 ? (
           <Card style={{ textAlign: 'center', padding: 20 }}>

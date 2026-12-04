@@ -897,25 +897,28 @@ export function NewCreditScreen() {
           bottom: 0,
           backgroundColor: Colors.card,
           borderTop: `1px solid ${Colors.border}`,
-          padding: '16px 20px',
-          paddingBottom: 'calc(env(safe-area-inset-bottom, 16px) + 12px)',
+          padding: '10px 16px',
+          paddingBottom: 'calc(env(safe-area-inset-bottom, 10px) + 8px)',
           display: 'flex',
-          flexDirection: 'column',
-          gap: 8,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 10,
           boxShadow: '0 -3px 8px rgba(20, 32, 51, 0.04)',
           zIndex: 100,
         }}>
-        <div style={{ maxWidth: 560, width: '100%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div style={{ maxWidth: 560, width: '100%', margin: '0 auto', display: 'flex', flexDirection: 'row', gap: 10 }}>
+          <Button
+            title="Cancelar"
+            variant="ghost"
+            onPress={() => navigate(-1)}
+            style={{ flex: 0.42 }}
+          />
           <Button
             title={mutation.isPending ? 'Guardando…' : 'Guardar fiado'}
             icon={<IoCheckmark size={20} />}
             onPress={onSave}
             disabled={mutation.isPending || creditBlocked || !numericAmount || !customer_id}
-          />
-          <Button
-            title="Cancelar"
-            variant="ghost"
-            onPress={() => navigate(-1)}
+            style={{ flex: 1 }}
           />
         </div>
       </div>
