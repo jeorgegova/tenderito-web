@@ -353,7 +353,7 @@ export function ForgotPasswordScreen() {
 
       {/* Botón Volver */}
       <button
-        onClick={() => navigate('/login')}
+        onClick={() => navigate(`/login?role=${role}`)}
         style={{
           position: 'absolute',
           top: 16,
@@ -693,7 +693,7 @@ export function ForgotPasswordScreen() {
             </span>
             <button
               type="button"
-              onClick={() => navigate('/login')}
+              onClick={() => navigate(`/login?role=${role}`)}
               style={{
                 fontSize: 13,
                 fontWeight: 700,

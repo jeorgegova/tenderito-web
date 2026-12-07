@@ -9,8 +9,8 @@ export interface MagnetRoleSwitchProps {
 }
 
 const ROLES = [
-  { id: 'store' as const, label: 'Soy tendero', icon: <IoStorefrontOutline size={18} /> },
   { id: 'customer' as const, label: 'Soy cliente', icon: <IoPersonOutline size={18} /> },
+  { id: 'store' as const, label: 'Soy tendero', icon: <IoStorefrontOutline size={18} /> },
 ];
 
 const TRACK_PADDING = 4;

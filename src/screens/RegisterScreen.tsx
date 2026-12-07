@@ -167,7 +167,7 @@ export function RegisterScreen() {
         buttons: [
           {
             text: 'Ir al inicio de sesión',
-            onPress: () => navigate('/login'),
+            onPress: () => navigate('/login?role=store'),
           },
         ],
       });
@@ -200,7 +200,7 @@ export function RegisterScreen() {
 
       {/* Botón Volver */}
       <button
-        onClick={() => navigate('/login')}
+        onClick={() => navigate('/login?role=store')}
         style={{
           position: 'absolute',
           top: 16,
@@ -372,7 +372,7 @@ export function RegisterScreen() {
           <div style={{ textAlign: 'center', marginTop: 4 }}>
             <button
               type="button"
-              onClick={() => navigate('/login')}
+              onClick={() => navigate('/login?role=store')}
               style={{
                 fontSize: 13,
                 fontWeight: 600,

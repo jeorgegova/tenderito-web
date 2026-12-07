@@ -23,7 +23,7 @@ import nuevoLogo from '../assets/NuevoLogo.png';
 export function LoginScreen() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const initialRole = (searchParams.get('role') as 'store' | 'customer') || 'store';
+  const initialRole = (searchParams.get('role') as 'store' | 'customer') || 'customer';
   const initialDoc = searchParams.get('document') || '';
 
   const [role, setRole] = useState<'store' | 'customer'>(initialRole);
