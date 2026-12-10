@@ -21,6 +21,9 @@ import { DynamicBrandCurves } from '../components/ui/DynamicBrandCurves';
 import { Input } from '../components/ui/Input';
 import { showAlert } from '../components/ui/AlertModal';
 import { CreateCustomerModal } from '../components/CreateCustomerModal';
+import { CalculatorKeypadModal } from '../components/ui/CalculatorKeypadModal';
+import { CustomConceptListModal } from '../components/ui/CustomConceptListModal';
+import { IoCalculatorOutline, IoListOutline } from 'react-icons/io5';
 import { createCredit } from '../services/credits';
 import { fetchCustomers, fetchCustomerById } from '../services/customers';
 import { canCreateCreditForCustomer } from '../services/portfolio';
@@ -59,6 +62,8 @@ export function NewCreditScreen() {
   const [dueDate, setDueDate] = useState('');
   const [customerSearch, setCustomerSearch] = useState('');
   const [showNewCustomerModal, setShowNewCustomerModal] = useState(false);
+  const [showCalcModal, setShowCalcModal] = useState(false);
+  const [showCustomListModal, setShowCustomListModal] = useState(false);
   const [eligibility, setEligibility] = useState<CreditEligibility | null>(null);
   const profile = useStore(s => s.profile);
 
@@ -715,6 +720,27 @@ export function NewCreditScreen() {
                 padding: '2px 0',
                 scrollbarWidth: 'none',
               }}>
+              <button
+                type="button"
+                onClick={() => setShowCustomListModal(true)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  padding: '6px 12px',
+                  borderRadius: 999,
+                  backgroundColor: Colors.primaryLight,
+                  border: `1px solid ${Colors.primaryMid}`,
+                  color: Colors.primaryDark,
+                  fontSize: 12,
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
+                }}>
+                <IoListOutline size={14} />
+                Lista personalizada
+              </button>
               {QUICK_CONCEPTS.map(item => (
                 <button
                   key={item}
@@ -747,8 +773,30 @@ export function NewCreditScreen() {
               onChange={e => setAmount(FormatMoney(e.target.value))}
               type="tel"
               placeholder="$ 0"
-              trailingIcon={amount ? 'close-circle' : undefined}
-              onTrailingPress={() => setAmount('')}
+              trailingElement={
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <button
+                    type="button"
+                    onClick={() => setShowCalcModal(true)}
+                    title="Abrir calculadora"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      padding: '5px 9px',
+                      borderRadius: 8,
+                      border: `1px solid ${Colors.primaryMid}`,
+                      backgroundColor: Colors.primaryLight,
+                      color: Colors.primaryDark,
+                      fontSize: 11.5,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}>
+                    <IoCalculatorOutline size={15} />
+                    <span>Calc</span>
+                  </button>
+                </div>
+              }
               error={
                 exceedsLimit
                   ? `Supera el tope de crédito (${formatCOP(creditLimit)})`
@@ -933,6 +981,25 @@ export function NewCreditScreen() {
           setCustomerId(cid);
           setCustomerSearch('');
           setShowNewCustomerModal(false);
+        }}
+      />
+
+      <CalculatorKeypadModal
+        visible={showCalcModal}
+        initialAmount={numericAmount}
+        onClose={() => setShowCalcModal(false)}
+        onApply={val => setAmount(val > 0 ? FormatMoney(String(val)) : '')}
+      />
+
+      <CustomConceptListModal
+        visible={showCustomListModal}
+        initialConcept={concept}
+        onClose={() => setShowCustomListModal(false)}
+        onApply={(desc, totalSum) => {
+          setConcept(desc);
+          if (totalSum > 0) {
+            setAmount(FormatMoney(String(totalSum)));
+          }
         }}
       />
     </div>

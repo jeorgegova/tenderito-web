@@ -1,4 +1,4 @@
-import { useEffect, useState, useLayoutEffect } from 'react';
+import { useEffect, useState, useLayoutEffect, useMemo } from 'react';
 import { getSupportWhatsApp } from '../services/plans';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -63,12 +63,14 @@ export function ProfileScreen() {
   const navigate = useNavigate();
   const [isNotifModalOpen, setIsNotifModalOpen] = useState(false);
   const [isEditStoreOpen, setIsEditStoreOpen] = useState(false);
+  const storeProfile = useStore(s => s.profile);
   const setProfile = useStore(s => s.setProfile);
   const queryClient = useQueryClient();
 
   const { data, refetch: refetchProfile } = useQuery({
     queryKey: ['profile'],
     queryFn: fetchProfile,
+    initialData: storeProfile ?? undefined,
     staleTime: 0,
     refetchOnMount: 'always',
   });
@@ -93,10 +95,34 @@ export function ProfileScreen() {
   });
 
   const activeStore = userStores.find(s => s.store_id === currentStoreId) || userStores[0];
-  const currentAddress = (data as any)?.address || activeStore?.address || '';
+  const effectiveProfile = useMemo(() => {
+    const base = (data ?? storeProfile) as any;
+    if (!base && !activeStore) return null;
+    return {
+      ...(base || {}),
+      store_name: base?.store_name || activeStore?.store_name || storeProfile?.store_name,
+      merchant_name: base?.merchant_name || storeProfile?.merchant_name,
+      phone: base?.phone || activeStore?.phone || storeProfile?.phone,
+      address: base?.address || activeStore?.address || storeProfile?.address || '',
+      subscription_plan:
+        base?.subscription_plan && base.subscription_plan !== 'free'
+          ? base.subscription_plan
+          : storeProfile?.subscription_plan || base?.subscription_plan || 'free',
+      subscription_start_date:
+        base?.subscription_start_date || storeProfile?.subscription_start_date,
+      subscription_end_date:
+        base?.subscription_end_date || storeProfile?.subscription_end_date,
+      subscription_status:
+        base?.subscription_status || storeProfile?.subscription_status,
+      grace_period_days:
+        base?.grace_period_days ?? storeProfile?.grace_period_days ?? null,
+    };
+  }, [data, storeProfile, activeStore]);
+
+  const currentAddress = effectiveProfile?.address || activeStore?.address || '';
 
   useEffect(() => {
-    if (data) {
+    if (data && (data.store_name || data.merchant_name)) {
       setProfile(data as any);
     }
   }, [data, setProfile]);
@@ -104,14 +130,14 @@ export function ProfileScreen() {
   const [isCreateStatusOpen, setIsCreateStatusOpen] = useState(false);
   const [isViewStatusOpen, setIsViewStatusOpen] = useState(false);
 
-  const activeStoreId = currentStoreId || activeStore?.store_id || (data as any)?.id;
+  const activeStoreId = currentStoreId || activeStore?.store_id || effectiveProfile?.id;
   const { data: storeStatuses = [], refetch: refetchStatuses } = useQuery({
     queryKey: ['store-statuses-merchant', activeStoreId],
     queryFn: () => (activeStoreId ? fetchMerchantStoreStatuses(activeStoreId) : []),
     enabled: Boolean(activeStoreId),
   });
 
-  const subStatus = calculateSubscriptionStatus(data as any);
+  const subStatus = calculateSubscriptionStatus(effectiveProfile as any);
   const hasActivePaidPlan = subStatus.effectivePlan !== 'free' && !subStatus.isExpired;
   const currentPlan = plans.find(
     p => p.id.toLowerCase() === subStatus.effectivePlan.toLowerCase(),
@@ -138,7 +164,7 @@ export function ProfileScreen() {
   }
 
   async function handlePlanAction(plan: SubscriptionPlanItem, isRenewal: boolean) {
-    const storeName = (data as any)?.store_name ?? 'Mi Tienda';
+    const storeName = effectiveProfile?.store_name ?? 'Mi Tienda';
     const planIdLower = plan.id.toLowerCase();
 
     if (planIdLower === 'free') {
@@ -175,7 +201,7 @@ export function ProfileScreen() {
     });
   }
 
-  const currentPlanId = ((data as any)?.subscription_plan ?? 'free').toLowerCase();
+  const currentPlanId = (effectiveProfile?.subscription_plan ?? 'free').toLowerCase();
 
   useLayoutEffect(() => {
     resetScroll();
@@ -280,11 +306,11 @@ export function ProfileScreen() {
           </StoreStatusRing>
 
           <h2 style={{ fontSize: 20, fontWeight: 800, color: Colors.text, margin: 0 }}>
-            {(data as any)?.store_name ?? 'Cargando tienda…'}
+            {effectiveProfile?.store_name || activeStore?.store_name || 'Mi Tienda'}
           </h2>
           <div style={{ fontSize: 13, color: Colors.textSecondary, marginTop: 4 }}>
-            {(data as any)?.merchant_name ?? ''}
-            {(data as any)?.phone ? ` · Tel: ${(data as any).phone}` : ''}
+            {effectiveProfile?.merchant_name ?? ''}
+            {effectiveProfile?.phone ? ` · Tel: ${effectiveProfile.phone}` : ''}
             {currentAddress ? ` · Dir: ${currentAddress}` : ''}
           </div>
 
@@ -318,8 +344,8 @@ export function ProfileScreen() {
               backgroundColor: subStatus.expiresToday
                 ? '#FEE2E2'
                 : subStatus.inGracePeriod
-                ? '#FEF3C7'
-                : Colors.primaryLight,
+                  ? '#FEF3C7'
+                  : Colors.primaryLight,
               display: 'flex',
               alignItems: 'center',
               gap: 6,
@@ -332,8 +358,8 @@ export function ProfileScreen() {
                 backgroundColor: subStatus.expiresToday
                   ? Colors.destructive
                   : subStatus.inGracePeriod
-                  ? '#D97706'
-                  : Colors.primary,
+                    ? '#D97706'
+                    : Colors.primary,
               }}
             />
             <span
@@ -343,18 +369,18 @@ export function ProfileScreen() {
                 color: subStatus.expiresToday
                   ? Colors.destructive
                   : subStatus.inGracePeriod
-                  ? '#D97706'
-                  : Colors.primaryDark,
+                    ? '#D97706'
+                    : Colors.primaryDark,
               }}>
               {subStatus.effectivePlan === 'free'
                 ? 'Plan Free · Vitalicio'
                 : subStatus.expiresToday
-                ? `Plan ${subStatus.planId.toUpperCase()} · ¡Vence hoy!`
-                : subStatus.inGracePeriod
-                ? `Plan ${subStatus.planId.toUpperCase()} · Vencido (${subStatus.remainingGraceDays}d de gracia)`
-                : subStatus.formattedEndDate
-                ? `Plan ${subStatus.planId.toUpperCase()} · Vence ${subStatus.formattedEndDate}`
-                : `Plan ${subStatus.planId.toUpperCase()} · Activo`}
+                  ? `Plan ${subStatus.planId.toUpperCase()} · ¡Vence hoy!`
+                  : subStatus.inGracePeriod
+                    ? `Plan ${subStatus.planId.toUpperCase()} · Vencido (${subStatus.remainingGraceDays}d de gracia)`
+                    : subStatus.formattedEndDate
+                      ? `Plan ${subStatus.planId.toUpperCase()} · Vence ${subStatus.formattedEndDate}`
+                      : `Plan ${subStatus.planId.toUpperCase()} · Activo`}
             </span>
           </div>
         </Card>
@@ -775,9 +801,9 @@ export function ProfileScreen() {
         <EditStoreModal
           visible={isEditStoreOpen}
           onClose={() => setIsEditStoreOpen(false)}
-          initialStoreName={(data as any)?.store_name || ''}
-          initialPhone={(data as any)?.phone || ''}
-          initialMerchantName={(data as any)?.merchant_name || ''}
+          initialStoreName={effectiveProfile?.store_name || ''}
+          initialPhone={effectiveProfile?.phone || ''}
+          initialMerchantName={effectiveProfile?.merchant_name || ''}
           initialAddress={currentAddress}
           onSaved={async () => {
             await refetchProfile();
@@ -794,7 +820,7 @@ export function ProfileScreen() {
             isOpen={isCreateStatusOpen}
             onClose={() => setIsCreateStatusOpen(false)}
             storeId={activeStoreId}
-            storeName={(data as any)?.store_name || ''}
+            storeName={effectiveProfile?.store_name || ''}
             currentActiveCount={storeStatuses.length}
             onCreated={async () => {
               await refetchStatuses();
@@ -809,7 +835,7 @@ export function ProfileScreen() {
             isOpen={isViewStatusOpen}
             onClose={() => setIsViewStatusOpen(false)}
             statuses={storeStatuses}
-            storeName={(data as any)?.store_name || ''}
+            storeName={effectiveProfile?.store_name || ''}
             isMerchant={true}
             onStatusDeleted={async () => {
               await refetchStatuses();

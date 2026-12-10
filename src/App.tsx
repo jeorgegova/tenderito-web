@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { BrowserRouter } from 'react-router-dom';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from './lib/queryClient';
@@ -8,6 +9,7 @@ import { AlertModal } from './components/ui/AlertModal';
 import { LogoutConfirmModal } from './components/ui/LogoutConfirmModal';
 import { PwaInstallPrompt } from './components/ui/PwaInstallPrompt';
 import { InAppNotificationToast } from './components/ui/InAppNotificationToast';
+import { SplashScreen } from './components/ui/SplashScreen';
 import { useDatabase } from './hooks/useDatabase';
 import { useSync } from './hooks/useSync';
 import { useWebNotifications } from './hooks/useWebNotifications';
@@ -16,6 +18,9 @@ function AppContent() {
   useDatabase();
   useSync();
   useWebNotifications();
+  const [splashDone, setSplashDone] = useState(
+    () => typeof window !== 'undefined' && window.location.pathname.startsWith('/qr'),
+  );
 
   return (
     <>
@@ -26,6 +31,7 @@ function AppContent() {
       <LogoutConfirmModal />
       <PwaInstallPrompt />
       <InAppNotificationToast />
+      {!splashDone && <SplashScreen onFinish={() => setSplashDone(true)} />}
     </>
   );
 }
