@@ -27,8 +27,12 @@ import {
   IoLogOutOutline,
   IoChevronDown,
   IoPencilOutline,
+  IoCardOutline,
 } from 'react-icons/io5';
 import { EditCustomerAliasLimitModal } from '../components/ui/EditCustomerAliasLimitModal';
+import { MovementDetailModal } from '../components/ui/MovementDetailModal';
+import { PendingTransfersModal } from '../components/ui/PendingTransfersModal';
+import { fetchPendingTransferCount } from '../services/transferPayments';
 import { SyncBadge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
@@ -177,6 +181,14 @@ export function CustomerDetailScreen() {
   const [searchConcept, setSearchConcept] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isEditAliasLimitOpen, setIsEditAliasLimitOpen] = useState(false);
+  const [selectedDetailMovement, setSelectedDetailMovement] = useState<any | null>(null);
+  const [pendingTransfersOpen, setPendingTransfersOpen] = useState(false);
+
+  const { data: pendingTransfersCount = 0 } = useQuery({
+    queryKey: ['pending-transfers-count'],
+    queryFn: () => fetchPendingTransferCount(),
+    refetchInterval: 45000,
+  });
   const [isLeaving, setIsLeaving] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -257,13 +269,24 @@ export function CustomerDetailScreen() {
     const py = (payments.data ?? []).map(p => ({
       id: p.id,
       kind: 'payment' as const,
-      title: p.notes ? `Abono: ${p.notes}` : 'Abono recibido',
+      title: p.notes
+        ? `Abono: ${p.notes}`
+        : p.payment_method === 'transfer'
+        ? `Abono por transferencia${p.transfer_account?.bank_name ? ` (${p.transfer_account.bank_name})` : ''}`
+        : 'Abono recibido',
       amount: Number(p.amount || 0),
       date: p.payment_date || p.created_at,
       dueDate: null,
       status: (p as any).status || 'completed',
       estadoServidor: p.estadoServidor,
       notes: p.notes,
+      payment_method: p.payment_method || 'cash',
+      transfer_account: p.transfer_account || null,
+      receipt_url: p.receipt_url || null,
+      rejection_reason: p.rejection_reason || null,
+      reminded_at: p.reminded_at || null,
+      store_id: p.store_id || undefined,
+      customer_id: p.customer_id,
     }));
 
     return [...cr, ...py].sort(
@@ -739,19 +762,69 @@ export function CustomerDetailScreen() {
                   outline: 'none',
                   transition: 'all 0.15s ease',
                 }}>
-                <div
-                  style={{
-                    width: 22,
-                    height: 22,
-                    borderRadius: 11,
-                    backgroundColor: Colors.primaryLight,
-                    color: Colors.primary,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                  }}>
-                  <IoPersonOutline size={12} />
+                <div style={{ position: 'relative', width: 26, height: 26, flexShrink: 0 }}>
+                  <div
+                    style={{
+                      width: 26,
+                      height: 26,
+                      borderRadius: 13,
+                      backgroundColor: hasProAccess ? '#FFF7ED' : Colors.primaryLight,
+                      color: Colors.primary,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      border: hasProAccess ? `2px solid ${Colors.primary}` : 'none',
+                      boxSizing: 'border-box',
+                    }}>
+                    <IoPersonOutline size={13} />
+                  </div>
+                  {pendingTransfersCount > 0 && (
+                    <span
+                      style={{
+                        position: 'absolute',
+                        top: -4,
+                        right: -4,
+                        minWidth: 16,
+                        height: 16,
+                        padding: '0 4px',
+                        borderRadius: 8,
+                        backgroundColor: '#EF4444',
+                        color: '#FFFFFF',
+                        fontSize: 9.5,
+                        fontWeight: 900,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        border: '1.5px solid #FFFFFF',
+                        zIndex: 3,
+                        pointerEvents: 'none',
+                      }}>
+                      {pendingTransfersCount > 9 ? '9+' : pendingTransfersCount}
+                    </span>
+                  )}
+                  {hasProAccess && (
+                    <span
+                      style={{
+                        position: 'absolute',
+                        bottom: -4,
+                        left: '50%',
+                        transform: 'translateX(-50%)',
+                        backgroundColor: Colors.primary,
+                        color: '#FFFFFF',
+                        fontSize: 7,
+                        fontWeight: 900,
+                        letterSpacing: 0.5,
+                        padding: '1px 3.5px',
+                        borderRadius: 6,
+                        lineHeight: 1,
+                        border: '1.2px solid #FFFFFF',
+                        boxShadow: '0 1px 3px rgba(249, 115, 22, 0.4)',
+                        zIndex: 2,
+                        pointerEvents: 'none',
+                      }}>
+                      PRO
+                    </span>
+                  )}
                 </div>
                 <div
                   style={{
@@ -762,7 +835,7 @@ export function CustomerDetailScreen() {
                   }}>
                   <span
                     style={{
-                      fontSize: 8,
+                      fontSize: 9,
                       fontWeight: 800,
                       color: Colors.primary,
                       lineHeight: 1,
@@ -773,7 +846,7 @@ export function CustomerDetailScreen() {
                   </span>
                   <span
                     style={{
-                      fontSize: 11,
+                      fontSize: 12,
                       fontWeight: 800,
                       color: Colors.text,
                       whiteSpace: 'nowrap',
@@ -786,7 +859,7 @@ export function CustomerDetailScreen() {
                   </span>
                 </div>
                 <IoChevronDown
-                  size={11}
+                  size={12}
                   color={Colors.textMuted}
                   style={{
                     transform: menuOpen ? 'rotate(180deg)' : 'none',
@@ -822,19 +895,45 @@ export function CustomerDetailScreen() {
                       gap: 10,
                       padding: '8px 10px 10px',
                     }}>
-                    <div
-                      style={{
-                        width: 32,
-                        height: 32,
-                        borderRadius: 16,
-                        backgroundColor: Colors.primaryLight,
-                        color: Colors.primary,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        flexShrink: 0,
-                      }}>
-                      <IoPersonOutline size={16} />
+                    <div style={{ position: 'relative', width: 32, height: 32, flexShrink: 0 }}>
+                      <div
+                        style={{
+                          width: 32,
+                          height: 32,
+                          borderRadius: 16,
+                          backgroundColor: hasProAccess ? '#FFF7ED' : Colors.primaryLight,
+                          color: Colors.primary,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          border: hasProAccess ? `2px solid ${Colors.primary}` : 'none',
+                          boxSizing: 'border-box',
+                        }}>
+                        <IoPersonOutline size={16} />
+                      </div>
+                      {hasProAccess && (
+                        <span
+                          style={{
+                            position: 'absolute',
+                            bottom: -4,
+                            left: '50%',
+                            transform: 'translateX(-50%)',
+                            backgroundColor: Colors.primary,
+                            color: '#FFFFFF',
+                            fontSize: 7.5,
+                            fontWeight: 900,
+                            letterSpacing: 0.5,
+                            padding: '1px 4px',
+                            borderRadius: 6,
+                            lineHeight: 1,
+                            border: '1.2px solid #FFFFFF',
+                            boxShadow: '0 1px 3px rgba(249, 115, 22, 0.4)',
+                            zIndex: 2,
+                            pointerEvents: 'none',
+                          }}>
+                          PRO
+                        </span>
+                      )}
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div
@@ -849,12 +948,32 @@ export function CustomerDetailScreen() {
                       </div>
                       <div
                         style={{
-                          fontSize: 10,
-                          fontWeight: 600,
-                          color: Colors.textSecondary,
-                          marginTop: 1,
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          marginTop: 2,
                         }}>
-                        {profile.store_name || 'Tendero'}
+                        <span
+                          style={{
+                            fontSize: 10,
+                            fontWeight: 600,
+                            color: Colors.textSecondary,
+                          }}>
+                          {profile.store_name || 'Tendero'}
+                        </span>
+                        {hasProAccess && (
+                          <span
+                            style={{
+                              fontSize: 9.5,
+                              fontWeight: 800,
+                              color: Colors.primary,
+                              backgroundColor: '#FFEDD5',
+                              padding: '1px 5px',
+                              borderRadius: 6,
+                            }}>
+                            Plan Pro
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -929,7 +1048,88 @@ export function CustomerDetailScreen() {
                     }}
                   />
 
-                  {/* Opción 2: Cerrar sesión */}
+                  {/* Opción 2: Abonos por confirmar */}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setPendingTransfersOpen(true);
+                    }}
+                    style={{
+                      width: '100%',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      padding: '10px 10px',
+                      borderRadius: 10,
+                      border: 'none',
+                      backgroundColor: 'transparent',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      transition: 'background-color 0.15s ease',
+                      outline: 'none',
+                    }}
+                    onMouseEnter={e =>
+                      (e.currentTarget.style.backgroundColor = '#FFF7ED')
+                    }
+                    onMouseLeave={e =>
+                      (e.currentTarget.style.backgroundColor = 'transparent')
+                    }>
+                    <div
+                      style={{
+                        width: 28,
+                        height: 28,
+                        borderRadius: 14,
+                        backgroundColor: '#FEF3C7',
+                        color: '#D97706',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                      }}>
+                      <IoCardOutline size={17} />
+                    </div>
+                    <span
+                      style={{
+                        flex: 1,
+                        fontSize: 13,
+                        fontWeight: 700,
+                        color: Colors.text,
+                      }}>
+                      Abonos por confirmar
+                    </span>
+                    {pendingTransfersCount > 0 ? (
+                      <span
+                        style={{
+                          minWidth: 20,
+                          height: 20,
+                          padding: '0 6px',
+                          borderRadius: 10,
+                          backgroundColor: '#EF4444',
+                          color: '#FFFFFF',
+                          fontSize: 11,
+                          fontWeight: 800,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}>
+                        {pendingTransfersCount}
+                      </span>
+                    ) : (
+                      <IoChevronForward size={14} color={Colors.textMuted} />
+                    )}
+                  </button>
+
+                  <div
+                    style={{
+                      height: 1,
+                      backgroundColor: '#F1F5F9',
+                      margin: '4px 0',
+                    }}
+                  />
+
+                  {/* Opción 3: Cerrar sesión */}
                   <button
                     type="button"
                     role="menuitem"
@@ -1673,6 +1873,8 @@ export function CustomerDetailScreen() {
               {filteredMovements.map(item => {
                 const isCredit = item.kind === 'credit';
                 const isCancelled = item.status === 'cancelled';
+                const isRejected = !isCredit && item.status === 'rejected';
+                const isMuted = isCancelled || isRejected;
                 const overdue =
                   isCredit && !isCancelled && isOverdueBogota(item.dueDate);
                 const paymentTag = isCredit && !isCancelled ? (creditStatusMap[item.id] ?? null) : null;
@@ -1685,12 +1887,12 @@ export function CustomerDetailScreen() {
                       flexDirection: 'row',
                       alignItems: 'center',
                       padding: '10px 10px',
-                      backgroundColor: isCancelled
+                      backgroundColor: isMuted
                         ? '#F7F4EB'
                         : 'transparent',
                       borderBottom: '1px solid #CFE0F1',
                       boxSizing: 'border-box',
-                      opacity: isCancelled ? 0.72 : 1,
+                      opacity: isMuted ? 0.72 : 1,
                       position: 'relative',
                       overflow: 'hidden',
                     }}>
@@ -1736,8 +1938,8 @@ export function CustomerDetailScreen() {
                         style={{
                           fontSize: 11,
                           fontWeight: 700,
-                          color: isCancelled ? '#94A3B8' : Colors.textSecondary,
-                          textDecoration: isCancelled ? 'line-through' : 'none',
+                          color: isMuted ? '#94A3B8' : Colors.textSecondary,
+                          textDecoration: isMuted ? 'line-through' : 'none',
                           whiteSpace: 'nowrap',
                         }}>
                         {formatDateCompact(item.date)}
@@ -1745,7 +1947,9 @@ export function CustomerDetailScreen() {
                     </div>
 
                     {/* Columna Detalle */}
-                    <div style={{ flex: 1, padding: '0 6px', minWidth: 0 }}>
+                    <div
+                      onClick={() => setSelectedDetailMovement(item)}
+                      style={{ flex: 1, padding: '0 6px', minWidth: 0, cursor: 'pointer' }}>
                       <div
                         style={{
                           display: 'flex',
@@ -1757,8 +1961,8 @@ export function CustomerDetailScreen() {
                           style={{
                             fontSize: 12.5,
                             fontWeight: 700,
-                            color: isCancelled ? '#94A3B8' : Colors.text,
-                            textDecoration: isCancelled ? 'line-through' : 'none',
+                            color: isMuted ? '#94A3B8' : Colors.text,
+                            textDecoration: isMuted ? 'line-through' : 'none',
                             lineHeight: '17px',
                             wordBreak: 'break-word',
                           }}>
@@ -1818,6 +2022,42 @@ export function CustomerDetailScreen() {
                                 : 'Abono recibido (-)'}
                             </span>
                           </div>
+                        ) : !isCredit && item.status === 'pending_confirmation' ? (
+                          <div
+                            style={{
+                              padding: '2px 6px',
+                              borderRadius: 4,
+                              backgroundColor: '#FEF3C7',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                            }}>
+                            <span
+                              style={{
+                                fontSize: 10,
+                                fontWeight: 800,
+                                color: '#B45309',
+                              }}>
+                              Por confirmar (Transferencia)
+                            </span>
+                          </div>
+                        ) : isRejected ? (
+                          <div
+                            style={{
+                              padding: '2px 6px',
+                              borderRadius: 4,
+                              backgroundColor: '#E2E8F0',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                            }}>
+                            <span
+                              style={{
+                                fontSize: 10,
+                                fontWeight: 700,
+                                color: '#64748B',
+                              }}>
+                              Abono rechazado
+                            </span>
+                          </div>
                         ) : (
                           <div
                             style={{
@@ -1839,6 +2079,8 @@ export function CustomerDetailScreen() {
                               }}>
                               {isCredit
                                 ? 'Compra fiada (+)'
+                                : item.payment_method === 'transfer'
+                                ? 'Abono transferencia (-)'
                                 : 'Abono recibido (-)'}
                             </span>
                           </div>
@@ -1899,12 +2141,12 @@ export function CustomerDetailScreen() {
                         style={{
                           fontSize: 13,
                           fontWeight: 800,
-                          color: isCancelled
+                          color: isMuted
                             ? '#94A3B8'
                             : isCredit
                             ? Colors.destructive
                             : '#15803D',
-                          textDecoration: isCancelled ? 'line-through' : 'none',
+                          textDecoration: isMuted ? 'line-through' : 'none',
                           whiteSpace: 'nowrap',
                         }}>
                         {isCredit ? '+' : '−'}
@@ -2421,6 +2663,38 @@ export function CustomerDetailScreen() {
           }}
         />
       )}
+      {/* Modal de detalle del movimiento (para ver método transferencia y evidencia) */}
+      <MovementDetailModal
+        visible={Boolean(selectedDetailMovement)}
+        onClose={() => setSelectedDetailMovement(null)}
+        movement={
+          selectedDetailMovement
+            ? {
+                id: selectedDetailMovement.id,
+                type: selectedDetailMovement.kind,
+                title: selectedDetailMovement.title,
+                amount: selectedDetailMovement.amount,
+                date: selectedDetailMovement.date,
+                status: selectedDetailMovement.status,
+                dueDate: selectedDetailMovement.dueDate,
+                notes: selectedDetailMovement.notes,
+                payment_method: selectedDetailMovement.payment_method,
+                transfer_account: selectedDetailMovement.transfer_account,
+                receipt_url: selectedDetailMovement.receipt_url,
+                rejection_reason: selectedDetailMovement.rejection_reason,
+                reminded_at: selectedDetailMovement.reminded_at,
+                store_id: selectedDetailMovement.store_id,
+                customer_id: selectedDetailMovement.customer_id,
+              }
+            : null
+        }
+        role="merchant"
+      />
+
+      <PendingTransfersModal
+        visible={pendingTransfersOpen}
+        onClose={() => setPendingTransfersOpen(false)}
+      />
     </div>
   );
 }

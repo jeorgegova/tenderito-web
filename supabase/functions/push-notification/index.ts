@@ -210,8 +210,26 @@ serve(async (req: Request) => {
       eventType === "store_status" ||
       bodyType === "store_status";
 
+    const transferEventType =
+      bodyType === "transfer_pending" ||
+      bodyType === "transfer_reminder" ||
+      bodyType === "transfer_confirmed" ||
+      bodyType === "transfer_rejected"
+        ? bodyType
+        : eventType === "transfer_pending" ||
+          eventType === "transfer_reminder" ||
+          eventType === "transfer_confirmed" ||
+          eventType === "transfer_rejected"
+        ? eventType
+        : null;
+
+    const isStoreOwnerTarget =
+      transferEventType === "transfer_pending" ||
+      transferEventType === "transfer_reminder";
+
     const isCredit =
       !isStoreStatus &&
+      !transferEventType &&
       (table === "credits" ||
         table === "credit" ||
         eventType === "credit" ||
@@ -221,9 +239,9 @@ serve(async (req: Request) => {
         Boolean(record.concept) ||
         Boolean(body.concept));
 
-    // Si es un evento UPDATE disparado por un Webhook/Trigger de base de datos y NO es una cancelación,
+    // Si es un evento UPDATE disparado por un Webhook/Trigger de base de datos y NO es una cancelación ni un evento explícito,
     // omitir para evitar falsas notificaciones de "Nuevo fiado" o "Abono registrado" al recalcular saldos
-    if (opType === "UPDATE" && !isCancelled) {
+    if (opType === "UPDATE" && !isCancelled && !transferEventType) {
       console.log(`[Push] Evento UPDATE en ${table || "tabla"} no es cancelación (status: "${statusStr}"), omitiendo notificación.`);
       return new Response(
         JSON.stringify({
@@ -235,16 +253,27 @@ serve(async (req: Request) => {
       );
     }
 
-    if (!isStoreStatus && !customerId) {
+    if (!transferEventType && (statusStr === "pending_confirmation" || statusStr === "rejected")) {
+      return new Response(
+        JSON.stringify({
+          success: true,
+          message: "Evento de abono por transferencia manejado explícitamente.",
+          sent: 0,
+        }),
+        { headers: { "Content-Type": "application/json" } }
+      );
+    }
+
+    if (!isStoreStatus && !isStoreOwnerTarget && !customerId) {
       return new Response(
         JSON.stringify({ error: "customer_id es requerido para enviar la notificación" }),
         { status: 400, headers: { "Content-Type": "application/json" } }
       );
     }
 
-    if (isStoreStatus && !storeId) {
+    if ((isStoreStatus || isStoreOwnerTarget) && !storeId) {
       return new Response(
-        JSON.stringify({ error: "store_id es requerido para notificar estados de tienda" }),
+        JSON.stringify({ error: "store_id es requerido para notificar a la tienda" }),
         { status: 400, headers: { "Content-Type": "application/json" } }
       );
     }
@@ -297,6 +326,23 @@ serve(async (req: Request) => {
       customData.status_id = String(recordId);
       customData.caption = captionText;
       customData.url = `/?openStatusStoreId=${storeId}&statusId=${recordId}`;
+    } else if (transferEventType === "transfer_pending" || transferEventType === "transfer_reminder") {
+      const amountFormatted = formatCOP(amount);
+      const customerName = String(body.customer_name || "Un cliente").trim();
+      const bankName = String(body.bank_name || "tu cuenta").trim();
+      title =
+        transferEventType === "transfer_reminder"
+          ? "Recordatorio de abono ⏳"
+          : "Nuevo abono por confirmar 💸";
+      messageBody =
+        transferEventType === "transfer_reminder"
+          ? `${customerName} te recuerda validar su abono por ${amountFormatted} a la cuenta ${bankName}.`
+          : `${customerName} realizó un abono por ${amountFormatted} a la cuenta ${bankName}. Por favor validar.`;
+      customData.type = transferEventType;
+      customData.store_id = String(storeId);
+      customData.payment_id = String(recordId || body.payment_id || "");
+      customData.amount = String(amount);
+      customData.url = "/?openPendingTransfers=1";
     } else {
       // 3. Obtener saldo actual del cliente
       let balanceNum = 0;
@@ -325,7 +371,25 @@ serve(async (req: Request) => {
       const currentBalance = formatCOP(balanceNum);
       const amountFormatted = formatCOP(amount);
 
-      if (isCancelled) {
+      if (transferEventType === "transfer_confirmed") {
+        title = "Abono confirmado ✅";
+        messageBody = `${storeName} confirmó tu abono por ${amountFormatted}. Tu saldo actual es ${currentBalance}.`;
+        customData.type = "transfer_confirmed";
+        customData.status = "completed";
+        customData.payment_id = String(recordId || body.payment_id || "");
+        customData.store_id = String(storeId || "");
+        customData.amount = String(amount);
+      } else if (transferEventType === "transfer_rejected") {
+        const reason = String(body.rejection_reason || "").trim();
+        const reasonSuffix = reason ? ` Motivo: ${reason}` : "";
+        title = "Abono rechazado ❌";
+        messageBody = `${storeName} no pudo confirmar tu abono de ${amountFormatted}.${reasonSuffix}`;
+        customData.type = "transfer_rejected";
+        customData.status = "rejected";
+        customData.payment_id = String(recordId || body.payment_id || "");
+        customData.store_id = String(storeId || "");
+        customData.amount = String(amount);
+      } else if (isCancelled) {
         if (isCredit) {
           title = "Fiado cancelado ❌";
           const conceptText = concept ? ` (${concept})` : "";
@@ -379,6 +443,18 @@ serve(async (req: Request) => {
       } else if (storeTokens && storeTokens.length > 0) {
         tokens = storeTokens;
         console.log(`[Push] Se encontraron ${tokens.length} tokens para la tienda ${storeId}`);
+      }
+    } else if (isStoreOwnerTarget) {
+      console.log(`[Push] Consultando tokens del tendero para la tienda: ${storeId}`);
+      const { data: ownerTokens, error: ownerTokenError } = await supabase.rpc(
+        "obtener_tokens_tienda",
+        { p_store_id: storeId }
+      );
+      if (ownerTokenError) {
+        queryError = ownerTokenError;
+        console.error("[Push] Error en obtener_tokens_tienda:", ownerTokenError);
+      } else if (ownerTokens && ownerTokens.length > 0) {
+        tokens = ownerTokens;
       }
     } else {
       const { data: rpcTokens, error: tokenError } = await supabase.rpc(

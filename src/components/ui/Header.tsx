@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import {
   IoPersonOutline,
   IoSyncOutline,
@@ -7,12 +8,15 @@ import {
   IoChevronForward,
   IoPersonCircleOutline,
   IoLogOutOutline,
+  IoCardOutline,
 } from 'react-icons/io5';
 import { useStore } from '../../store/useStore';
 import { Colors } from '../../theme';
 import { useSync } from '../../hooks/useSync';
 import { confirmLogout } from '../../lib/session';
 import { calculateSubscriptionStatus } from '../../services/plans';
+import { fetchPendingTransferCount } from '../../services/transferPayments';
+import { PendingTransfersModal } from './PendingTransfersModal';
 
 export interface HeaderProps {
   title: string;
@@ -39,7 +43,32 @@ export function Header({
 }: HeaderProps) {
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [pendingTransfersOpen, setPendingTransfersOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+
+  const { data: pendingTransfersCount = 0 } = useQuery({
+    queryKey: ['pending-transfers-count'],
+    queryFn: () => fetchPendingTransferCount(),
+    refetchInterval: 45000,
+  });
+
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('openPendingTransfers') === '1') {
+        setPendingTransfersOpen(true);
+        params.delete('openPendingTransfers');
+        const nextUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}`;
+        window.history.replaceState({}, '', nextUrl);
+      }
+    } catch (_e) {}
+
+    const handleOpenPending = () => setPendingTransfersOpen(true);
+    window.addEventListener('tenderito:open-pending-transfers', handleOpenPending);
+    return () => {
+      window.removeEventListener('tenderito:open-pending-transfers', handleOpenPending);
+    };
+  }, []);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -388,6 +417,30 @@ export function Header({
                     }}>
                     <IoPersonOutline size={13} />
                   </div>
+                  {pendingTransfersCount > 0 && (
+                    <span
+                      style={{
+                        position: 'absolute',
+                        top: -4,
+                        right: -4,
+                        minWidth: 16,
+                        height: 16,
+                        padding: '0 4px',
+                        borderRadius: 8,
+                        backgroundColor: '#EF4444',
+                        color: '#FFFFFF',
+                        fontSize: 9.5,
+                        fontWeight: 900,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        border: '1.5px solid #FFFFFF',
+                        zIndex: 3,
+                        pointerEvents: 'none',
+                      }}>
+                      {pendingTransfersCount > 9 ? '9+' : pendingTransfersCount}
+                    </span>
+                  )}
                   {isPro && (
                     <span
                       style={{
@@ -501,7 +554,31 @@ export function Header({
                         }}>
                         <IoPersonOutline size={16} />
                       </div>
-                      {isPro && (
+                      {pendingTransfersCount > 0 && (
+                    <span
+                      style={{
+                        position: 'absolute',
+                        top: -4,
+                        right: -4,
+                        minWidth: 16,
+                        height: 16,
+                        padding: '0 4px',
+                        borderRadius: 8,
+                        backgroundColor: '#EF4444',
+                        color: '#FFFFFF',
+                        fontSize: 9.5,
+                        fontWeight: 900,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        border: '1.5px solid #FFFFFF',
+                        zIndex: 3,
+                        pointerEvents: 'none',
+                      }}>
+                      {pendingTransfersCount > 9 ? '9+' : pendingTransfersCount}
+                    </span>
+                  )}
+                  {isPro && (
                         <span
                           style={{
                             position: 'absolute',
@@ -552,7 +629,31 @@ export function Header({
                           }}>
                           {activeRole || 'Sesión activa'}
                         </span>
-                        {isPro && (
+                        {pendingTransfersCount > 0 && (
+                    <span
+                      style={{
+                        position: 'absolute',
+                        top: -4,
+                        right: -4,
+                        minWidth: 16,
+                        height: 16,
+                        padding: '0 4px',
+                        borderRadius: 8,
+                        backgroundColor: '#EF4444',
+                        color: '#FFFFFF',
+                        fontSize: 9.5,
+                        fontWeight: 900,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        border: '1.5px solid #FFFFFF',
+                        zIndex: 3,
+                        pointerEvents: 'none',
+                      }}>
+                      {pendingTransfersCount > 9 ? '9+' : pendingTransfersCount}
+                    </span>
+                  )}
+                  {isPro && (
                           <span
                             style={{
                               fontSize: 9.5,
@@ -623,7 +724,78 @@ export function Header({
 
                   <div style={{ height: 1, backgroundColor: '#F1F5F9', margin: '4px 0' }} />
 
-                  {/* Opción 2: Cerrar sesión */}
+                  {/* Opción 2: Abonos por confirmar */}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setPendingTransfersOpen(true);
+                    }}
+                    style={{
+                      width: '100%',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      padding: '10px 10px',
+                      borderRadius: 10,
+                      border: 'none',
+                      backgroundColor: 'transparent',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      transition: 'background-color 0.15s ease',
+                      outline: 'none',
+                    }}
+                    onMouseEnter={e => (e.currentTarget.style.backgroundColor = '#FFF7ED')}
+                    onMouseLeave={e => (e.currentTarget.style.backgroundColor = 'transparent')}>
+                    <div
+                      style={{
+                        width: 28,
+                        height: 28,
+                        borderRadius: 14,
+                        backgroundColor: '#FEF3C7',
+                        color: '#D97706',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                      }}>
+                      <IoCardOutline size={17} />
+                    </div>
+                    <span
+                      style={{
+                        flex: 1,
+                        fontSize: 13,
+                        fontWeight: 700,
+                        color: Colors.text,
+                      }}>
+                      Abonos por confirmar
+                    </span>
+                    {pendingTransfersCount > 0 ? (
+                      <span
+                        style={{
+                          minWidth: 20,
+                          height: 20,
+                          padding: '0 6px',
+                          borderRadius: 10,
+                          backgroundColor: '#EF4444',
+                          color: '#FFFFFF',
+                          fontSize: 11,
+                          fontWeight: 800,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}>
+                        {pendingTransfersCount}
+                      </span>
+                    ) : (
+                      <IoChevronForward size={14} color={Colors.textMuted} />
+                    )}
+                  </button>
+
+                  <div style={{ height: 1, backgroundColor: '#F1F5F9', margin: '4px 0' }} />
+
+                  {/* Opción 3: Cerrar sesión */}
                   <button
                     type="button"
                     role="menuitem"
@@ -692,6 +864,10 @@ export function Header({
           {subtitle}
         </p>
       )}
+      <PendingTransfersModal
+        visible={pendingTransfersOpen}
+        onClose={() => setPendingTransfersOpen(false)}
+      />
     </div>
   );
 }

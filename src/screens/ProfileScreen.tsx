@@ -805,6 +805,7 @@ export function ProfileScreen() {
           initialPhone={effectiveProfile?.phone || ''}
           initialMerchantName={effectiveProfile?.merchant_name || ''}
           initialAddress={currentAddress}
+          initialPaymentAccounts={effectiveProfile?.payment_accounts || []}
           onSaved={async () => {
             await refetchProfile();
             await refetchStores();

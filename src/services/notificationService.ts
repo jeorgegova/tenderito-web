@@ -432,6 +432,7 @@ function invalidateMovementQueries() {
   queryClient.invalidateQueries({ queryKey: ['customer'] });
   queryClient.invalidateQueries({ queryKey: ['credits'] });
   queryClient.invalidateQueries({ queryKey: ['payments'] });
+  queryClient.invalidateQueries({ queryKey: ['pending-transfers-count'] });
   queryClient.invalidateQueries({ queryKey: ['stats'] });
   queryClient.invalidateQueries({ queryKey: ['total-receivable'] });
   queryClient.invalidateQueries({ queryKey: ['overdue'] });
@@ -509,6 +510,20 @@ export function setupRealtimeCustomerAlerts(
               const rec = (payload?.new || payload?.old) as any;
               if (rec?.store_id && rec.store_id !== storeId) return;
               console.log('[realtime] Cambio de abono en tienda detectado:', payload);
+              if (
+                payload?.eventType === 'INSERT' &&
+                rec?.payment_method === 'transfer' &&
+                rec?.status === 'pending_confirmation'
+              ) {
+                const amount = Number(rec.amount || 0);
+                const formatted = `$${amount.toLocaleString('es-CO')}`;
+                const bank = rec.transfer_account?.bank_name || 'tu cuenta';
+                showLocalNotification(
+                  'Nuevo abono por confirmar 💸',
+                  `Un cliente reportó un abono por ${formatted} a ${bank}. Toca para validar.`,
+                  { type: 'transfer_pending', store_id: storeId, payment_id: rec.id },
+                );
+              }
               invalidateMovementQueries();
             },
           )

@@ -34,7 +34,10 @@ import {
   IoPencilOutline,
   IoBookOutline,
   IoSparkles,
+  IoCardOutline,
 } from 'react-icons/io5';
+import { CustomerTransferModal } from '../components/ui/CustomerTransferModal';
+import { MovementDetailModal } from '../components/ui/MovementDetailModal';
 import { EditCustomerSelfModal } from '../components/ui/EditCustomerSelfModal';
 import { Card } from '../components/ui/Card';
 import { NotebookPaper } from '../components/ui/NotebookPaper';
@@ -152,6 +155,7 @@ export function CustomerHomeScreen() {
   const [searchConcept, setSearchConcept] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [selectedDetailMovement, setSelectedDetailMovement] = useState<any | null>(null);
+  const [transferModalOpen, setTransferModalOpen] = useState(false);
   const [isNotifModalOpen, setIsNotifModalOpen] = useState(false);
   const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -402,12 +406,23 @@ export function CustomerHomeScreen() {
       .map((p: any) => ({
         id: p.id,
         kind: 'payment' as const,
-        title: p.notes ? `Abono: ${p.notes}` : 'Abono entregado a la tienda',
+        title: p.notes
+          ? `Abono: ${p.notes}`
+          : p.payment_method === 'transfer'
+          ? `Abono por transferencia${p.transfer_account?.bank_name ? ` (${p.transfer_account.bank_name})` : ''}`
+          : 'Abono entregado a la tienda',
         amount: Number(p.amount || 0),
         date: p.payment_date,
         dueDate: null as string | null,
         status: p.status || 'completed',
         notes: p.notes,
+        payment_method: p.payment_method || 'cash',
+        transfer_account: p.transfer_account || null,
+        receipt_url: p.receipt_url || null,
+        rejection_reason: p.rejection_reason || null,
+        reminded_at: p.reminded_at || null,
+        store_id: p.store_id,
+        customer_id: p.customer_id,
       }));
 
     return [...credits, ...payments].sort(
@@ -415,17 +430,29 @@ export function CustomerHomeScreen() {
     );
   }, [data, selectedStoreId]);
 
-  // Totales de la tienda seleccionada (excluye cancelados)
+  // Totales de la tienda seleccionada (excluye cancelados, pendientes por confirmar y rechazados)
   const storeTotals = useMemo(() => {
     let creditsSum = 0;
     let paymentsSum = 0;
     storeMovements.forEach(m => {
       if (m.status === 'cancelled') return;
       if (m.kind === 'credit') creditsSum += m.amount;
-      if (m.kind === 'payment') paymentsSum += m.amount;
+      if (
+        m.kind === 'payment' &&
+        m.status !== 'pending_confirmation' &&
+        m.status !== 'rejected'
+      ) {
+        paymentsSum += m.amount;
+      }
     });
     return { creditsSum, paymentsSum };
   }, [storeMovements]);
+
+  const pendingTransferAmount = useMemo(() => {
+    return (data?.payments ?? [])
+      .filter((p: any) => p.store_id === selectedStoreId && p.status === 'pending_confirmation')
+      .reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0);
+  }, [data?.payments, selectedStoreId]);
 
   // Mapa de estados reales de pago ('paid' | 'partially_paid' | null) para las compras fiadas de la tienda
   // Lee directamente la columna `status` mantenida por el trigger en PostgreSQL
@@ -566,6 +593,7 @@ export function CustomerHomeScreen() {
   const storeInfo: any = Array.isArray(rawStores) ? rawStores[0] : rawStores;
   const storeName = storeInfo?.store_name ?? 'Tienda de barrio';
   const currentBalance = Number(selectedStore?.current_balance || 0);
+  const remainingAfterPending = Math.max(0, currentBalance - pendingTransferAmount);
   const isPaid = currentBalance === 0;
 
   const creditCount = storeMovements.filter(m => m.kind === 'credit').length;
@@ -1053,28 +1081,55 @@ export function CustomerHomeScreen() {
               </div>
             </div>
 
-            {storeInfo?.phone && (
-              <button
-                onClick={() => handleCallStore(storeInfo.phone)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 8,
-                  backgroundColor: '#16A34A',
-                  padding: '11px 16px',
-                  borderRadius: 14,
-                  border: 'none',
-                  color: '#FFFFFF',
-                  fontSize: 14,
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  width: '100%',
-                  boxShadow: '0 2px 6px rgba(22, 163, 74, 0.2)',
-                }}>
-                <IoCall size={16} />
-                <span>Llamar a la tienda</span>
-              </button>
+            {(storeInfo?.phone || currentBalance > 0) && (
+              <div style={{ display: 'flex', gap: 10, width: '100%' }}>
+                {storeInfo?.phone && (
+                  <button
+                    onClick={() => handleCallStore(storeInfo.phone)}
+                    style={{
+                      flex: 1,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 7,
+                      backgroundColor: '#16A34A',
+                      padding: '11px 14px',
+                      borderRadius: 14,
+                      border: 'none',
+                      color: '#FFFFFF',
+                      fontSize: 13.5,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      boxShadow: '0 2px 6px rgba(22, 163, 74, 0.2)',
+                    }}>
+                    <IoCall size={16} />
+                    <span>Llamar a la tienda</span>
+                  </button>
+                )}
+                {currentBalance > 0 && remainingAfterPending > 0 && (
+                  <button
+                    onClick={() => setTransferModalOpen(true)}
+                    style={{
+                      flex: 1,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 7,
+                      backgroundColor: Colors.primary,
+                      padding: '11px 14px',
+                      borderRadius: 14,
+                      border: 'none',
+                      color: '#FFFFFF',
+                      fontSize: 13.5,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      boxShadow: '0 2px 6px rgba(234, 88, 12, 0.25)',
+                    }}>
+                    <IoCardOutline size={17} />
+                    <span>Abonar</span>
+                  </button>
+                )}
+              </div>
             )}
 
             {/* Saldo en superficie diferenciada y amigable */}
@@ -1118,6 +1173,25 @@ export function CustomerHomeScreen() {
                   ? 'No tienes ninguna deuda pendiente con este tendero.'
                   : 'Este es el dinero que te falta por pagar.'}
               </span>
+              {!isPaid && pendingTransferAmount > 0 && (
+                <div
+                  style={{
+                    marginTop: 10,
+                    padding: '8px 12px',
+                    borderRadius: 12,
+                    backgroundColor: '#FEF3C7',
+                    border: '1px solid #FDE68A',
+                    color: '#92400E',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    lineHeight: '18px',
+                    width: '100%',
+                    boxSizing: 'border-box',
+                  }}>
+                  <div>En validación: {formatCOP(pendingTransferAmount)}</div>
+                  <div>Saldo si se aprueban: {formatCOP(remainingAfterPending)}</div>
+                </div>
+              )}
             </div>
           </Card>
 
@@ -1461,6 +1535,8 @@ export function CustomerHomeScreen() {
                 {filteredStoreMovements.map(item => {
                   const isCredit = item.kind === 'credit';
                   const isCancelled = item.status === 'cancelled';
+                  const isRejected = !isCredit && item.status === 'rejected';
+                  const isMuted = isCancelled || isRejected;
                   const paymentTag = isCredit && !isCancelled ? (creditStatusMap[item.id] ?? null) : null;
 
                   return (
@@ -1470,8 +1546,8 @@ export function CustomerHomeScreen() {
                         display: 'flex',
                         alignItems: 'center',
                         padding: '10px 10px',
-                        backgroundColor: isCancelled ? '#F7F4EB' : 'transparent',
-                        opacity: isCancelled ? 0.72 : 1,
+                        backgroundColor: isMuted ? '#F7F4EB' : 'transparent',
+                        opacity: isMuted ? 0.72 : 1,
                         borderBottom: '1px solid #CFE0F1', // Línea azul del cuaderno
                         position: 'relative',
                         overflow: 'hidden',
@@ -1518,8 +1594,8 @@ export function CustomerHomeScreen() {
                         style={{
                           fontSize: 11,
                           fontWeight: 700,
-                          color: isCancelled ? '#94A3B8' : Colors.textSecondary,
-                          textDecoration: isCancelled ? 'line-through' : 'none',
+                          color: isMuted ? '#94A3B8' : Colors.textSecondary,
+                          textDecoration: isMuted ? 'line-through' : 'none',
                           whiteSpace: 'nowrap',
                         }}>
                         {formatDateCompact(item.date)}
@@ -1542,8 +1618,8 @@ export function CustomerHomeScreen() {
                           style={{
                             fontSize: 12.5,
                             fontWeight: 700,
-                            color: isCancelled ? '#94A3B8' : Colors.text,
-                            textDecoration: isCancelled ? 'line-through' : 'none',
+                            color: isMuted ? '#94A3B8' : Colors.text,
+                            textDecoration: isMuted ? 'line-through' : 'none',
                             lineHeight: '17px',
                             wordBreak: 'break-word',
                           }}>
@@ -1591,6 +1667,54 @@ export function CustomerHomeScreen() {
                             }}>
                             {isCredit ? 'Compra fiada (+)' : 'Abono realizado (-)'}
                           </span>
+                        ) : !isCredit && item.status === 'pending_confirmation' ? (
+                          <span
+                            style={{
+                              display: 'inline-block',
+                              padding: '2px 6px',
+                              borderRadius: 4,
+                              fontSize: 10,
+                              fontWeight: 800,
+                              backgroundColor: '#FEF3C7',
+                              color: '#B45309',
+                            }}>
+                            Por confirmar (Transferencia)
+                          </span>
+                        ) : isRejected ? (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <span
+                              style={{
+                                display: 'inline-block',
+                                padding: '2px 6px',
+                                borderRadius: 4,
+                                fontSize: 10,
+                                fontWeight: 700,
+                                backgroundColor: '#E2E8F0',
+                                color: '#64748B',
+                              }}>
+                              Abono rechazado
+                            </span>
+                            {remainingAfterPending > 0 && (
+                              <button
+                                type="button"
+                                onClick={e => {
+                                  e.stopPropagation();
+                                  setTransferModalOpen(true);
+                                }}
+                                style={{
+                                  border: 'none',
+                                  backgroundColor: Colors.primary,
+                                  color: '#FFFFFF',
+                                  borderRadius: 6,
+                                  padding: '3px 8px',
+                                  fontSize: 10,
+                                  fontWeight: 800,
+                                  cursor: 'pointer',
+                                }}>
+                                Crear nuevo abono
+                              </button>
+                            )}
+                          </div>
                         ) : (
                           <span
                             style={{
@@ -1602,7 +1726,11 @@ export function CustomerHomeScreen() {
                               backgroundColor: isCredit ? '#FEE2E2' : '#DCFCE7',
                               color: isCredit ? Colors.destructive : '#15803D',
                             }}>
-                            {isCredit ? 'Compra fiada (+)' : 'Abono realizado (-)'}
+                            {isCredit
+                              ? 'Compra fiada (+)'
+                              : item.payment_method === 'transfer'
+                              ? 'Abono transferencia (-)'
+                              : 'Abono realizado (-)'}
                           </span>
                         )}
                       </div>
@@ -1627,12 +1755,12 @@ export function CustomerHomeScreen() {
                         style={{
                           fontSize: 13,
                           fontWeight: 800,
-                          color: isCancelled
+                          color: isMuted
                             ? '#94A3B8'
                             : isCredit
                             ? Colors.destructive
                             : '#15803D',
-                          textDecoration: isCancelled ? 'line-through' : 'none',
+                          textDecoration: isMuted ? 'line-through' : 'none',
                           whiteSpace: 'nowrap',
                         }}>
                         {isCredit ? '+' : '−'}
@@ -2453,150 +2581,62 @@ export function CustomerHomeScreen() {
           />
         )}
 
-        {/* Modal / Popover contextual de detalle completo del movimiento */}
-        {selectedDetailMovement && (
-          <div
-            role="dialog"
-            aria-modal="true"
-            onClick={() => setSelectedDetailMovement(null)}
-            style={{
-              position: 'fixed',
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              backgroundColor: 'rgba(15, 23, 42, 0.45)',
-              backdropFilter: 'blur(3px)',
-              WebkitBackdropFilter: 'blur(3px)',
-              zIndex: 99999,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: 16,
-              boxSizing: 'border-box',
-            }}>
-            <div
-              onClick={e => e.stopPropagation()}
-              style={{
-                backgroundColor: '#FFFFFF',
-                borderRadius: 18,
-                maxWidth: 380,
-                width: '100%',
-                padding: '18px 20px',
-                boxShadow: '0 16px 36px rgba(0,0,0,0.22)',
-                border: `1.5px solid ${Colors.border}`,
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 12,
-                boxSizing: 'border-box',
-              }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span
-                  style={{
-                    fontSize: 12,
-                    fontWeight: 800,
-                    color:
-                      selectedDetailMovement.kind === 'credit'
-                        ? Colors.destructive
-                        : '#15803D',
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.6px',
-                  }}>
-                  {selectedDetailMovement.kind === 'credit'
-                    ? 'Detalle de compra fiada'
-                    : 'Detalle de abono'}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setSelectedDetailMovement(null)}
-                  style={{
-                    border: 'none',
-                    background: 'none',
-                    padding: 4,
-                    cursor: 'pointer',
-                    color: Colors.textSecondary,
-                    display: 'flex',
-                  }}>
-                  <IoClose size={20} />
-                </button>
-              </div>
+        {/* Modal de detalle completo del movimiento */}
+        <MovementDetailModal
+          visible={Boolean(selectedDetailMovement)}
+          onClose={() => setSelectedDetailMovement(null)}
+          movement={
+            selectedDetailMovement
+              ? {
+                  id: selectedDetailMovement.id,
+                  type: selectedDetailMovement.kind,
+                  title: selectedDetailMovement.title,
+                  amount: selectedDetailMovement.amount,
+                  date: selectedDetailMovement.date,
+                  status: selectedDetailMovement.status,
+                  dueDate: selectedDetailMovement.dueDate,
+                  notes: selectedDetailMovement.notes,
+                  payment_method: selectedDetailMovement.payment_method,
+                  transfer_account: selectedDetailMovement.transfer_account,
+                  receipt_url: selectedDetailMovement.receipt_url,
+                  rejection_reason: selectedDetailMovement.rejection_reason,
+                  reminded_at: selectedDetailMovement.reminded_at,
+                  store_id: selectedDetailMovement.store_id,
+                  customer_id: selectedDetailMovement.customer_id,
+                }
+              : null
+          }
+          role="customer"
+          customerName={data?.customer?.full_name || data?.customer?.name}
+          onReminded={() => {
+            queryClient.invalidateQueries({ queryKey: ['customer-portal'] });
+          }}
+          onCreateNewTransfer={
+            remainingAfterPending > 0 ? () => setTransferModalOpen(true) : undefined
+          }
+        />
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <span style={{ fontSize: 11, fontWeight: 700, color: Colors.textMuted }}>
-                  QUÉ SE REGISTRÓ:
-                </span>
-                <div
-                  style={{
-                    fontSize: 14,
-                    fontWeight: 700,
-                    color: Colors.text,
-                    lineHeight: '21px',
-                    backgroundColor: '#FFFDF5',
-                    padding: '12px 14px',
-                    borderRadius: Radius.md,
-                    border: '1px solid #CFE0F1',
-                    wordBreak: 'break-word',
-                    maxHeight: 180,
-                    overflowY: 'auto',
-                  }}>
-                  {selectedDetailMovement.title}
-                </div>
-              </div>
-
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  paddingTop: 8,
-                  borderTop: `1px solid ${Colors.border}`,
-                }}>
-                <div>
-                  <div style={{ fontSize: 10.5, color: Colors.textMuted, fontWeight: 700 }}>FECHA</div>
-                  <div style={{ fontSize: 12.5, fontWeight: 700, color: Colors.text }}>
-                    {formatDateCompact(selectedDetailMovement.date)}
-                  </div>
-                </div>
-                <div style={{ textAlign: 'right' }}>
-                  <div style={{ fontSize: 10.5, color: Colors.textMuted, fontWeight: 700 }}>VALOR</div>
-                  <div
-                    style={{
-                      fontSize: 16,
-                      fontWeight: 900,
-                      color:
-                        selectedDetailMovement.kind === 'credit'
-                          ? Colors.destructive
-                          : '#15803D',
-                    }}>
-                    {selectedDetailMovement.kind === 'credit' ? '+' : '−'}
-                    {formatCOP(selectedDetailMovement.amount)}
-                  </div>
-                </div>
-              </div>
-
-              {selectedDetailMovement.dueDate && (
-                <div
-                  style={{
-                    fontSize: 11.5,
-                    fontWeight: 600,
-                    color: Colors.textSecondary,
-                    backgroundColor: '#F1F5F9',
-                    padding: '6px 10px',
-                    borderRadius: Radius.sm,
-                    textAlign: 'center',
-                  }}>
-                  Fecha límite de pago: {formatDateCompact(selectedDetailMovement.dueDate)}
-                </div>
-              )}
-
-              <Button
-                title="Entendido"
-                variant="secondary"
-                onPress={() => setSelectedDetailMovement(null)}
-                style={{ marginTop: 2, width: '100%' }}
-              />
-            </div>
-          </div>
+        {/* Modal de abono por transferencia */}
+        {selectedStoreId && data?.customer?.id && (
+          <CustomerTransferModal
+            visible={transferModalOpen}
+            onClose={() => setTransferModalOpen(false)}
+            storeId={selectedStoreId}
+            storeName={storeInfo?.store_name || 'Tienda'}
+            customerId={data.customer.id}
+            customerName={data.customer.full_name || data.customer.name || 'Cliente'}
+            currentBalance={currentBalance}
+            maxTransferAmount={remainingAfterPending}
+            paymentAccounts={
+              Array.isArray(storeInfo?.payment_accounts)
+                ? storeInfo.payment_accounts
+                : []
+            }
+            onSuccess={() => {
+              queryClient.invalidateQueries({ queryKey: ['customer-portal'] });
+              queryClient.invalidateQueries({ queryKey: ['customer-monthly-counts'] });
+            }}
+          />
         )}
 
         {/* Modal de configuración de notificaciones */}
