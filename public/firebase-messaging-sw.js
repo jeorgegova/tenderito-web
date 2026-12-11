@@ -36,6 +36,38 @@ self.addEventListener('notificationclick', (event) => {
   );
 });
 
+// 1b. Reenviar cualquier push entrante a las ventanas/PWA abiertas
+// para mostrar el banner in-app y refrescar los datos en tiempo real.
+self.addEventListener('push', (event) => {
+  if (!event.data) return;
+  let payload = {};
+  try {
+    payload = event.data.json();
+  } catch (_e) {
+    payload = { notification: { title: 'Tenderito', body: event.data.text() } };
+  }
+
+  const data = payload.data || {};
+  const title = payload.notification?.title || data.title || 'Tenderito';
+  const body =
+    payload.notification?.body ||
+    data.body ||
+    'Tienes un nuevo movimiento en tu libreta.';
+
+  event.waitUntil(
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+      for (const client of windowClients) {
+        client.postMessage({
+          type: 'TENDERITO_PUSH_RECEIVED',
+          title,
+          body,
+          data,
+        });
+      }
+    })
+  );
+});
+
 // 2. Importar scripts de Firebase compat de forma segura
 try {
   importScripts('https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js');

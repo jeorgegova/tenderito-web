@@ -248,12 +248,35 @@ export async function requestNotificationPermissionManually(): Promise<{
 }
 
 let foregroundListenerAttached = false;
+let swMessageListenerAttached = false;
+
+function attachServiceWorkerMessageListener() {
+  if (
+    swMessageListenerAttached ||
+    typeof window === 'undefined' ||
+    !('serviceWorker' in navigator)
+  ) {
+    return;
+  }
+  swMessageListenerAttached = true;
+  navigator.serviceWorker.addEventListener('message', event => {
+    const msg = event?.data;
+    if (msg?.type === 'TENDERITO_PUSH_RECEIVED') {
+      const title = msg.title || 'Tenderito';
+      const body = msg.body || 'Tienes un nuevo movimiento en tu libreta.';
+      showLocalNotification(title, body, msg.data);
+      invalidateMovementQueries();
+    }
+  });
+}
 
 /**
  * Registra o sincroniza el token FCM en Supabase para el usuario autenticado.
  * Solo se ejecuta si el permiso ya fue concedido previamente.
  */
 export async function setupWebPushNotifications(): Promise<string | null> {
+  attachServiceWorkerMessageListener();
+
   if (typeof window === 'undefined' || !('Notification' in window)) {
     return null;
   }
@@ -318,9 +341,7 @@ export async function setupWebPushNotifications(): Promise<string | null> {
           'Tienes un nuevo movimiento en tu libreta.';
 
         showLocalNotification(title, body, payload.data);
-        queryClient.invalidateQueries({ queryKey: ['customer-portal'] });
-        queryClient.invalidateQueries({ queryKey: ['customers'] });
-        queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+        invalidateMovementQueries();
       });
     }
 
@@ -403,6 +424,8 @@ const activeRealtimeChannels = new Map<string, RealtimeChannelEntry>();
 
 function invalidateMovementQueries() {
   queryClient.invalidateQueries({ queryKey: ['customer-portal'] });
+  queryClient.invalidateQueries({ queryKey: ['customer-monthly-counts'] });
+  queryClient.invalidateQueries({ queryKey: ['customer-global-history'] });
   queryClient.invalidateQueries({ queryKey: ['dashboard'] });
   queryClient.invalidateQueries({ queryKey: ['customers'] });
   queryClient.invalidateQueries({ queryKey: ['customers-all'] });
