@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   IoClose,
   IoCheckmarkCircleOutline,
@@ -138,7 +139,7 @@ export function PendingTransfersModal({ visible, onClose }: PendingTransfersModa
     }
   };
 
-  return (
+  return createPortal(
     <>
       <div
         onClick={e => {
@@ -436,7 +437,7 @@ export function PendingTransfersModal({ visible, onClose }: PendingTransfersModa
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            zIndex: 13000,
+            zIndex: 100020,
             padding: 16,
           }}>
           <div
@@ -514,7 +515,7 @@ export function PendingTransfersModal({ visible, onClose }: PendingTransfersModa
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            zIndex: 13500,
+            zIndex: 100050,
             padding: 20,
           }}>
           <button
@@ -550,6 +551,7 @@ export function PendingTransfersModal({ visible, onClose }: PendingTransfersModa
           />
         </div>
       )}
-    </>
+    </>,
+    document.body,
   );
 }

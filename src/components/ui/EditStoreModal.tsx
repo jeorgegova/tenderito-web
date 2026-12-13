@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { IoClose, IoStorefrontOutline, IoAddCircleOutline, IoTrashOutline, IoCardOutline } from 'react-icons/io5';
 import { Colors, Radius } from '../../theme';
 import { Input } from './Input';
@@ -127,7 +128,7 @@ export function EditStoreModal({
     }
   };
 
-  return (
+  return createPortal(
     <div
       onClick={e => {
         if (e.target === e.currentTarget) onClose();
@@ -138,10 +139,10 @@ export function EditStoreModal({
         backgroundColor: 'rgba(15, 23, 42, 0.65)',
         backdropFilter: 'blur(5px)',
         display: 'flex',
-        alignItems: 'center',
+        alignItems: 'flex-start',
         justifyContent: 'center',
-        zIndex: 12000,
-        padding: '72px 16px 24px',
+        zIndex: 99999,
+        padding: '20px 16px 24px',
         boxSizing: 'border-box',
         overflowY: 'auto',
       }}>
@@ -151,7 +152,7 @@ export function EditStoreModal({
           borderRadius: 24,
           width: '100%',
           maxWidth: 460,
-          maxHeight: 'calc(100vh - 96px)',
+          maxHeight: 'calc(100vh - 44px)',
           display: 'flex',
           flexDirection: 'column',
           boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.35)',
@@ -531,6 +532,7 @@ export function EditStoreModal({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
