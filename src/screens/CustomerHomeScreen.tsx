@@ -230,7 +230,7 @@ export function CustomerHomeScreen() {
     }
   };
 
-  const { data, isLoading, isFetching, isError, refetch } = useQuery({
+  const { data, isLoading, isFetching, isError, error: portalError, refetch } = useQuery({
     queryKey: ['customer-portal', selectedStoreId, selectedMonth],
     queryFn: () =>
       fetchCustomerPortal({
@@ -534,6 +534,12 @@ export function CustomerHomeScreen() {
   }
 
   if (isError && !data) {
+    const errMsg = String((portalError as any)?.message || '');
+    const isAuthError =
+      errMsg.toLowerCase().includes('no autenticado') ||
+      errMsg.toLowerCase().includes('jwt') ||
+      errMsg.toLowerCase().includes('session') ||
+      (portalError as any)?.status === 401;
     return (
       <div
         style={{
@@ -549,10 +555,12 @@ export function CustomerHomeScreen() {
         }}>
         <IoAlertCircleOutline size={48} color={Colors.destructive} />
         <span style={{ fontSize: 16, fontWeight: 800, color: Colors.text, marginTop: 8 }}>
-          No se pudieron cargar tus cuentas
+          {isAuthError ? 'Tu sesión expiró' : 'No se pudieron cargar tus cuentas'}
         </span>
         <span style={{ fontSize: 13, color: Colors.textSecondary, maxWidth: 300 }}>
-          Revisa tu conexión a internet e intenta nuevamente.
+          {isAuthError
+            ? 'Por seguridad o por iniciar sesión en otro dispositivo, debes volver a ingresar.'
+            : errMsg || 'Revisa tu conexión a internet e intenta nuevamente.'}
         </span>
         <button
           onClick={() => refetch()}
