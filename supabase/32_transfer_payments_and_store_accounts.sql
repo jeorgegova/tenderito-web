@@ -535,3 +535,53 @@ create policy "payment_receipts_auth_delete" on storage.objects
     bucket_id = 'payment-receipts'
     and auth.role() = 'authenticated'
   );
+
+-- 11. Actualizar validación de anulación de fiados para considerar abonos pendientes por confirmar e ignorar rechazados
+create or replace function public.tg_validate_credit_cancellation()
+returns trigger language plpgsql security definer set search_path = public
+as $$
+declare
+  v_remaining_credits numeric;
+  v_confirmed_payments numeric;
+  v_pending_payments numeric;
+  v_remaining_balance numeric;
+begin
+  if (tg_op = 'UPDATE' and new.status = 'cancelled' and coalesce(old.status, '') != 'cancelled') then
+    if (new.created_at < now() - interval '24 hours') then
+      raise exception 'No es posible anular este fiado porque ya han transcurrido más de 24 horas desde su registro.';
+    end if;
+
+    select coalesce(sum(amount), 0) into v_remaining_credits
+    from public.credits
+    where customer_id = new.customer_id
+      and store_id = new.store_id
+      and coalesce(status, 'pending') not in ('cancelled', 'anulado')
+      and id != new.id;
+
+    select coalesce(sum(amount), 0) into v_confirmed_payments
+    from public.payments
+    where customer_id = new.customer_id
+      and store_id = new.store_id
+      and coalesce(status, 'completed') not in ('cancelled', 'anulado', 'pending_confirmation', 'rejected');
+
+    if (v_confirmed_payments > v_remaining_credits) then
+      raise exception 'No es posible anular este fiado porque el cliente tiene abonos registrados ($%) que superan los fiados activos restantes ($%). Primero anula los abonos correspondientes para no generar saldo a favor.',
+        v_confirmed_payments, v_remaining_credits;
+    end if;
+
+    select coalesce(sum(amount), 0) into v_pending_payments
+    from public.payments
+    where customer_id = new.customer_id
+      and store_id = new.store_id
+      and status = 'pending_confirmation';
+
+    v_remaining_balance := greatest(0, v_remaining_credits - v_confirmed_payments);
+    if (v_pending_payments > 0 and v_remaining_balance < v_pending_payments) then
+      raise exception 'No es posible anular este fiado porque el cliente tiene abonos pendientes por confirmar ($%) y su saldo restante ($%) quedaría por debajo de ese monto. Confirma o rechaza primero los abonos pendientes.',
+        v_pending_payments, v_remaining_balance;
+    end if;
+  end if;
+
+  return new;
+end;
+$$;
