@@ -7,6 +7,8 @@ import {
   IoImageOutline,
   IoTimeOutline,
   IoCardOutline,
+  IoSearchOutline,
+  IoCalendarOutline,
 } from 'react-icons/io5';
 import { useQueryClient } from '@tanstack/react-query';
 import { Colors } from '../../theme';
@@ -14,6 +16,7 @@ import { FormatMoney } from '../../utils/format';
 import { showAlert } from './AlertModal';
 import {
   fetchStoreTransferPayments,
+  fetchPendingTransferCount,
   reviewTransferPayment,
 } from '../../services/transferPayments';
 import { getActiveStoreId } from '../../services/storeContext';
@@ -36,40 +39,71 @@ function formatRelativeTime(iso?: string | null): string {
   return `Hace ${days} ${days === 1 ? 'día' : 'días'}`;
 }
 
+const PAGE_SIZE = 25;
+
 export function PendingTransfersModal({ visible, onClose }: PendingTransfersModalProps) {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<'pending_confirmation' | 'completed' | 'rejected'>(
     'pending_confirmation',
   );
   const [items, setItems] = useState<TransferPaymentItem[]>([]);
+  const [pendingCount, setPendingCount] = useState(0);
+  const [search, setSearch] = useState('');
+  const [dateFilter, setDateFilter] = useState('');
+  const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [rejectingItem, setRejectingItem] = useState<TransferPaymentItem | null>(null);
   const [rejectionReason, setRejectionReason] = useState('');
   const [previewReceiptUrl, setPreviewReceiptUrl] = useState<string | null>(null);
 
-  const loadItems = async () => {
-    setLoading(true);
+  const loadItems = async (offset = 0, append = false) => {
+    if (append) setLoadingMore(true);
+    else setLoading(true);
+
     const storeId = await getActiveStoreId();
-    const list = await fetchStoreTransferPayments(storeId, null);
-    setItems(list);
-    setLoading(false);
+    const [list, count] = await Promise.all([
+      fetchStoreTransferPayments(storeId, tab, {
+        search,
+        date: dateFilter || undefined,
+        limit: PAGE_SIZE,
+        offset,
+      }),
+      offset === 0 ? fetchPendingTransferCount(storeId) : Promise.resolve(pendingCount),
+    ]);
+
+    if (offset === 0) setPendingCount(count);
+    setHasMore(list.length === PAGE_SIZE);
+    setItems(prev => (append ? [...prev, ...list] : list));
+
+    if (append) setLoadingMore(false);
+    else setLoading(false);
   };
 
   useEffect(() => {
     if (visible) {
       setTab('pending_confirmation');
+      setSearch('');
+      setDateFilter('');
       setRejectingItem(null);
       setRejectionReason('');
       setPreviewReceiptUrl(null);
-      loadItems();
     }
   }, [visible]);
 
+  useEffect(() => {
+    if (!visible) return;
+    const timer = setTimeout(() => {
+      loadItems(0, false);
+    }, 220);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, tab, search, dateFilter]);
+
   if (!visible) return null;
 
-  const filtered = items.filter(i => i.status === tab);
-  const pendingCount = items.filter(i => i.status === 'pending_confirmation').length;
+  const filtered = items;
 
   const handleConfirm = async (item: TransferPaymentItem) => {
     setProcessingId(item.id);
@@ -261,6 +295,100 @@ export function PendingTransfersModal({ visible, onClose }: PendingTransfersModa
             })}
           </div>
 
+          {/* Filtros: búsqueda por usuario y fecha */}
+          <div
+            style={{
+              display: 'flex',
+              gap: 8,
+              padding: '10px 16px',
+              borderBottom: `1px solid ${Colors.border}`,
+              backgroundColor: '#FFFFFF',
+              flexWrap: 'wrap',
+            }}>
+            <div
+              style={{
+                flex: '1 1 180px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '7px 10px',
+                borderRadius: 10,
+                border: `1px solid ${Colors.border}`,
+                backgroundColor: '#F8FAFC',
+              }}>
+              <IoSearchOutline size={15} color={Colors.textMuted} />
+              <input
+                type="text"
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                placeholder="Buscar cliente, alias o tel..."
+                style={{
+                  border: 'none',
+                  outline: 'none',
+                  backgroundColor: 'transparent',
+                  fontSize: 12.5,
+                  color: Colors.text,
+                  width: '100%',
+                }}
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  style={{
+                    border: 'none',
+                    background: 'transparent',
+                    color: Colors.textMuted,
+                    cursor: 'pointer',
+                    padding: 0,
+                    display: 'flex',
+                  }}>
+                  <IoClose size={15} />
+                </button>
+              )}
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '6px 10px',
+                borderRadius: 10,
+                border: `1px solid ${Colors.border}`,
+                backgroundColor: '#F8FAFC',
+              }}>
+              <IoCalendarOutline size={15} color={Colors.textMuted} />
+              <input
+                type="date"
+                value={dateFilter}
+                onChange={e => setDateFilter(e.target.value)}
+                style={{
+                  border: 'none',
+                  outline: 'none',
+                  backgroundColor: 'transparent',
+                  fontSize: 12.5,
+                  color: Colors.text,
+                }}
+              />
+              {dateFilter && (
+                <button
+                  type="button"
+                  onClick={() => setDateFilter('')}
+                  style={{
+                    border: 'none',
+                    background: 'transparent',
+                    color: Colors.textMuted,
+                    cursor: 'pointer',
+                    padding: 0,
+                    display: 'flex',
+                  }}>
+                  <IoClose size={15} />
+                </button>
+              )}
+            </div>
+          </div>
+
           {/* Lista */}
           <div
             style={{
@@ -419,6 +547,26 @@ export function PendingTransfersModal({ visible, onClose }: PendingTransfersModa
                   </div>
                 );
               })
+            )}
+
+            {!loading && hasMore && (
+              <button
+                type="button"
+                disabled={loadingMore}
+                onClick={() => loadItems(items.length, true)}
+                style={{
+                  width: '100%',
+                  padding: '10px 14px',
+                  borderRadius: 12,
+                  border: `1px solid ${Colors.border}`,
+                  backgroundColor: '#F8FAFC',
+                  color: Colors.primary,
+                  fontSize: 13,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}>
+                {loadingMore ? 'Cargando más…' : 'Cargar más abonos'}
+              </button>
             )}
           </div>
         </div>

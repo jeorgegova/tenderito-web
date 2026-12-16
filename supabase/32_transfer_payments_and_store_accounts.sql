@@ -392,10 +392,14 @@ begin
 end;
 $$;
 
--- 8. RPC: Listar abonos por transferencia de una tienda para la bandeja del tendero
+-- 8. RPC: Listar abonos por transferencia de una tienda para la bandeja del tendero (con paginación y filtros)
 create or replace function public.get_store_transfer_payments(
   p_store_id uuid,
-  p_status text default null
+  p_status text default null,
+  p_search text default null,
+  p_date date default null,
+  p_limit integer default 25,
+  p_offset integer default 0
 )
 returns table (
   id uuid,
@@ -470,10 +474,23 @@ begin
   where p.store_id = p_store_id
     and p.payment_method = 'transfer'
     and (p_status is null or p.status = p_status)
+    and (
+      p_search is null
+      or length(trim(p_search)) = 0
+      or c.name ilike '%' || trim(p_search) || '%'
+      or coalesce(cs.alias, '') ilike '%' || trim(p_search) || '%'
+      or coalesce(c.phone, '') ilike '%' || trim(p_search) || '%'
+      or coalesce(c.document_number, '') ilike '%' || trim(p_search) || '%'
+    )
+    and (
+      p_date is null
+      or (p.created_at at time zone 'America/Bogota')::date = p_date
+    )
   order by
     case when p.status = 'pending_confirmation' then 0 else 1 end,
     p.created_at desc
-  limit 100;
+  limit greatest(1, least(coalesce(p_limit, 25), 100))
+  offset greatest(0, coalesce(p_offset, 0));
 end;
 $$;
 
@@ -501,7 +518,7 @@ $$;
 grant execute on function public.submit_customer_transfer_payment(uuid, uuid, numeric, jsonb, text, text, text) to authenticated;
 grant execute on function public.remind_pending_transfer_payment(uuid) to authenticated;
 grant execute on function public.review_transfer_payment(uuid, text, text) to authenticated;
-grant execute on function public.get_store_transfer_payments(uuid, text) to authenticated;
+grant execute on function public.get_store_transfer_payments(uuid, text, text, date, integer, integer) to authenticated;
 grant execute on function public.obtener_tokens_tienda(uuid) to authenticated, service_role;
 
 -- 10. Bucket de Storage 'payment-receipts' para comprobantes de transferencia

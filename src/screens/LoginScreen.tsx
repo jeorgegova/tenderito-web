@@ -154,8 +154,11 @@ export function LoginScreen() {
           ) : (
             <Input
               label="Número de identificación"
+              type="tel"
+              inputMode="numeric"
+              pattern="[0-9]*"
               value={document}
-              onChange={e => setDocument(e.target.value)}
+              onChange={e => setDocument(e.target.value.replace(/[^0-9]/g, ''))}
               placeholder="Tu cédula"
               onKeyDown={e => {
                 if (e.key === 'Enter') {

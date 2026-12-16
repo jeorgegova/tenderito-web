@@ -16,6 +16,7 @@ import {
   IoHourglassOutline,
   IoBulbOutline,
   IoSearchOutline,
+  IoCloseCircle,
   IoReceiptOutline,
   IoCashOutline,
   IoChevronForward,
@@ -61,6 +62,7 @@ export function StatsScreen() {
   const [showCustomerPicker, setShowCustomerPicker] = useState(false);
   const [customerSearchTerm, setCustomerSearchTerm] = useState('');
   const [quickFilter, setQuickFilter] = useState<QuickFilter>('all');
+  const [listSearch, setListSearch] = useState('');
 
   const activePreset = DATE_PRESETS[preset];
   const { from, to } = useMemo(() => activePreset.getDates(), [activePreset]);
@@ -116,11 +118,19 @@ export function StatsScreen() {
   // Filtrado de filas de clientes según el chip activo (Sección 3)
   const filteredRows = useMemo(() => {
     const list = stats?.rows ?? [];
-    if (quickFilter === 'debt') return list.filter(r => r.current_balance > 0);
-    if (quickFilter === 'no_abonos') return list.filter(r => r.current_balance > 0 && r.days_since_last_payment === null);
-    if (quickFilter === 'uptodate') return list.filter(r => r.current_balance <= 0);
-    return list;
-  }, [stats?.rows, quickFilter]);
+    let byStatus = list;
+    if (quickFilter === 'debt') byStatus = list.filter(r => r.current_balance > 0);
+    else if (quickFilter === 'no_abonos') byStatus = list.filter(r => r.current_balance > 0 && r.days_since_last_payment === null);
+    else if (quickFilter === 'uptodate') byStatus = list.filter(r => r.current_balance <= 0);
+
+    const term = listSearch.trim().toLowerCase();
+    if (!term) return byStatus;
+    return byStatus.filter(
+      r =>
+        (r.name || '').toLowerCase().includes(term) ||
+        (r.alias || '').toLowerCase().includes(term),
+    );
+  }, [stats?.rows, quickFilter, listSearch]);
 
   // Contadores para los chips de filtro
   const countAll = stats?.rows.length ?? 0;
@@ -777,6 +787,49 @@ export function StatsScreen() {
                   <span style={{ fontSize: 12, fontWeight: 700, color: Colors.textSecondary }}>
                     {filteredRows.length} cliente{filteredRows.length === 1 ? '' : 's'}
                   </span>
+                </div>
+
+                {/* Buscador de clientes en Estadísticas */}
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    padding: '9px 12px',
+                    borderRadius: 12,
+                    border: `1px solid ${Colors.border}`,
+                    backgroundColor: '#FFFFFF',
+                  }}>
+                  <IoSearchOutline size={16} color={Colors.textMuted} />
+                  <input
+                    type="text"
+                    value={listSearch}
+                    onChange={e => setListSearch(e.target.value)}
+                    placeholder="Buscar cliente por nombre o alias..."
+                    style={{
+                      border: 'none',
+                      outline: 'none',
+                      backgroundColor: 'transparent',
+                      fontSize: 13.5,
+                      color: Colors.text,
+                      width: '100%',
+                    }}
+                  />
+                  {listSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setListSearch('')}
+                      style={{
+                        border: 'none',
+                        background: 'transparent',
+                        color: Colors.textMuted,
+                        cursor: 'pointer',
+                        padding: 0,
+                        display: 'flex',
+                      }}>
+                      <IoCloseCircle size={17} />
+                    </button>
+                  )}
                 </div>
 
                 <MagnetFilterBar
