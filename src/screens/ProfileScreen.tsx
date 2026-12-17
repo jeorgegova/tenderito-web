@@ -1,5 +1,5 @@
 import { useEffect, useState, useLayoutEffect, useMemo } from 'react';
-import { getSupportWhatsApp } from '../services/plans';
+import { getSupportWhatsApp, scheduleDowngradeToFreePlan } from '../services/plans';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { resetScroll } from '../components/ui/ScrollToTop';
@@ -168,6 +168,48 @@ export function ProfileScreen() {
     const planIdLower = plan.id.toLowerCase();
 
     if (planIdLower === 'free') {
+      const hasActivePaidPlan =
+        currentPlanId !== 'free' &&
+        subStatus.effectivePlan !== 'free' &&
+        !subStatus.isDowngradedToFree;
+
+      if (hasActivePaidPlan) {
+        if (effectiveProfile?.subscription_status === 'cancel_at_period_end') {
+          showAlert(
+            'Cambio ya programado',
+            `Tu cambio al plan Free ya está programado para el ${subStatus.formattedEndDate || 'vencimiento de tu suscripción'}. Seguirás disfrutando del plan Pro hasta esa fecha.`,
+          );
+          return;
+        }
+
+        showAlert({
+          title: '¿Programar cambio a plan Free?',
+          message: `Tu suscripción Pro seguirá activa hasta el ${subStatus.formattedEndDate || 'fin del período actual'}. Al vencerse, tu tienda pasará automáticamente al plan Free.`,
+          type: 'warning',
+          buttons: [
+            { text: 'Cancelar', style: 'cancel' },
+            {
+              text: 'Programar cambio',
+              style: 'default',
+              onPress: async () => {
+                const res = await scheduleDowngradeToFreePlan();
+                if (res.success) {
+                  await refetchProfile();
+                  await queryClient.invalidateQueries({ queryKey: ['profile'] });
+                  showAlert(
+                    'Cambio programado',
+                    `Seguirás con tu plan Pro hasta el ${subStatus.formattedEndDate || 'vencimiento'} y luego pasarás a Free.`,
+                  );
+                } else {
+                  showAlert('Error', res.error ?? 'No se pudo programar el cambio.');
+                }
+              },
+            },
+          ],
+        });
+        return;
+      }
+
       showAlert({
         title: '¿Cambiar a plan Free?',
         message:
@@ -567,8 +609,25 @@ export function ProfileScreen() {
                     </span>
                   )}
 
-                  <div style={{ fontSize: 17, fontWeight: 800, color: Colors.text }}>
-                    {p.name}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <div style={{ fontSize: 17, fontWeight: 800, color: Colors.text }}>
+                      {p.name}
+                    </div>
+                    {p.id.toLowerCase() === 'free' &&
+                      currentPlanId !== 'free' &&
+                      effectiveProfile?.subscription_status === 'cancel_at_period_end' && (
+                        <span
+                          style={{
+                            fontSize: 11,
+                            fontWeight: 800,
+                            color: '#B45309',
+                            backgroundColor: '#FEF3C7',
+                            padding: '3px 8px',
+                            borderRadius: 99,
+                          }}>
+                          Se activa el {subStatus.formattedEndDate || 'vencer'}
+                        </span>
+                      )}
                   </div>
                   <div
                     style={{
