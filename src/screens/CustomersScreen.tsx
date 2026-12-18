@@ -148,19 +148,19 @@ export function CustomersScreen() {
               {search
                 ? 'Sin coincidencias'
                 : balanceFilter === 'owing'
-                ? 'Sin clientes con deuda'
-                : balanceFilter === 'clear'
-                ? 'Sin clientes al día'
-                : 'Sin clientes registrados'}
+                  ? 'Sin clientes con deuda'
+                  : balanceFilter === 'clear'
+                    ? 'Sin clientes al día'
+                    : 'Sin clientes registrados'}
             </h3>
             <p style={{ fontSize: 13, color: Colors.textSecondary, margin: 0, lineHeight: 1.4 }}>
               {search
                 ? 'No encontramos clientes con esa búsqueda. Revisa el nombre o escribe la cédula.'
                 : balanceFilter === 'owing'
-                ? 'Ninguno de tus clientes tiene saldo pendiente en este momento.'
-                : balanceFilter === 'clear'
-                ? 'Todos tus clientes tienen saldo pendiente en este momento.'
-                : 'Toca el botón "+ Nuevo cliente" abajo para registrar tu primer cliente.'}
+                  ? 'Ninguno de tus clientes tiene saldo pendiente en este momento.'
+                  : balanceFilter === 'clear'
+                    ? 'Todos tus clientes tienen saldo pendiente en este momento.'
+                    : 'Toca el botón "+ Nuevo cliente" abajo para registrar tu primer cliente.'}
             </p>
           </Card>
         ) : (
