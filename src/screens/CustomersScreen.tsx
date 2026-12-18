@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { resetScroll } from '../components/ui/ScrollToTop';
 import {
   IoSearchOutline,
+  IoCloseCircle,
   IoPeopleOutline,
   IoCall,
   IoChevronForward,
@@ -75,13 +76,38 @@ export function CustomersScreen() {
 
       {/* Buscador */}
       <div style={{ padding: '4px 20px 8px', position: 'relative', zIndex: 1 }}>
-        <Input
-          placeholder="Buscar nombre o teléfono"
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          leadingIcon="search"
-          pill
-        />
+        <div style={{ position: 'relative' }}>
+          <Input
+            placeholder="Buscar nombre o teléfono"
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            leadingIcon="search"
+            pill
+            style={search ? { paddingRight: 38 } : undefined}
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              aria-label="Limpiar búsqueda"
+              style={{
+                position: 'absolute',
+                right: 12,
+                top: '50%',
+                transform: 'translateY(-50%)',
+                border: 'none',
+                background: 'transparent',
+                color: Colors.textMuted,
+                cursor: 'pointer',
+                padding: 4,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}>
+              <IoCloseCircle size={19} />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Barra de Filtros */}
@@ -119,11 +145,21 @@ export function CustomersScreen() {
               {search ? <IoSearchOutline size={38} /> : <IoPeopleOutline size={38} />}
             </div>
             <h3 style={{ fontSize: 16, fontWeight: 800, color: Colors.text, marginBottom: 6 }}>
-              {search ? 'Sin coincidencias' : 'Sin clientes registrados'}
+              {search
+                ? 'Sin coincidencias'
+                : balanceFilter === 'owing'
+                ? 'Sin clientes con deuda'
+                : balanceFilter === 'clear'
+                ? 'Sin clientes al día'
+                : 'Sin clientes registrados'}
             </h3>
             <p style={{ fontSize: 13, color: Colors.textSecondary, margin: 0, lineHeight: 1.4 }}>
               {search
                 ? 'No encontramos clientes con esa búsqueda. Revisa el nombre o escribe la cédula.'
+                : balanceFilter === 'owing'
+                ? 'Ninguno de tus clientes tiene saldo pendiente en este momento.'
+                : balanceFilter === 'clear'
+                ? 'Todos tus clientes tienen saldo pendiente en este momento.'
                 : 'Toca el botón "+ Nuevo cliente" abajo para registrar tu primer cliente.'}
             </p>
           </Card>
