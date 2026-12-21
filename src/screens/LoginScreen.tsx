@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   IoStorefrontOutline,
@@ -31,11 +31,49 @@ export function LoginScreen() {
   const [document, setDocument] = useState(initialDoc);
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
-  const passwordInputRef = useRef<HTMLInputElement>(null);
+  const customerPasswordRef = useRef<HTMLInputElement>(null);
+  const storePasswordRef = useRef<HTMLInputElement>(null);
+  const pagerRef = useRef<HTMLDivElement>(null);
+  const programmaticLockUntilRef = useRef(0);
+  const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const appVersion = getAppVersion();
 
-  async function onLogin() {
-    if ((!email && role === 'store') || (!document && role === 'customer') || !password) {
+  useEffect(() => {
+    const el = pagerRef.current;
+    if (el && initialRole === 'store') {
+      el.scrollTo({ left: el.clientWidth, behavior: 'auto' });
+    }
+    return () => {
+      if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+    };
+  }, [initialRole]);
+
+  const handleRoleChange = (nextRole: 'store' | 'customer') => {
+    setRole(nextRole);
+    const el = pagerRef.current;
+    if (el) {
+      programmaticLockUntilRef.current = Date.now() + 500;
+      el.scrollTo({
+        left: nextRole === 'customer' ? 0 : el.clientWidth,
+        behavior: 'smooth',
+      });
+    }
+  };
+
+  const handlePagerScroll = () => {
+    if (Date.now() < programmaticLockUntilRef.current) return;
+    if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+    scrollTimerRef.current = setTimeout(() => {
+      const el = pagerRef.current;
+      if (!el || el.clientWidth === 0) return;
+      const index = Math.round(el.scrollLeft / el.clientWidth);
+      const nextRole: 'customer' | 'store' = index === 1 ? 'store' : 'customer';
+      setRole(prev => (prev !== nextRole ? nextRole : prev));
+    }, 80);
+  };
+
+  async function onLogin(targetRole: 'store' | 'customer' = role) {
+    if ((!email && targetRole === 'store') || (!document && targetRole === 'customer') || !password) {
       return showAlert({
         title: 'Faltan datos',
         message: 'Completa tus datos para ingresar',
@@ -51,7 +89,7 @@ export function LoginScreen() {
     } catch {}
 
     const { error } = await supabase.auth.signInWithPassword({
-      email: role === 'store' ? email.trim() : customerAuthEmail(document),
+      email: targetRole === 'store' ? email.trim() : customerAuthEmail(document),
       password,
     });
     setLoading(false);
@@ -64,6 +102,179 @@ export function LoginScreen() {
       });
     }
   }
+
+  const renderRoleCard = (cardRole: 'customer' | 'store') => {
+    const isStore = cardRole === 'store';
+    const passRef = isStore ? storePasswordRef : customerPasswordRef;
+
+    return (
+      <Card
+        style={{
+          width: '100%',
+          boxSizing: 'border-box',
+          padding: '24px 20px',
+          borderRadius: 24,
+          boxShadow: '0 8px 30px rgba(20, 32, 51, 0.08)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 16,
+        }}>
+        <div style={{ textAlign: 'center', marginBottom: 2 }}>
+          <h2
+            style={{
+              fontSize: 19,
+              fontWeight: 800,
+              color: Colors.text,
+              margin: 0,
+              letterSpacing: '-0.3px',
+            }}>
+            {isStore ? 'Acceso para tenderos' : 'Acceso para clientes'}
+          </h2>
+          <p
+            style={{
+              fontSize: 13,
+              color: Colors.textSecondary,
+              margin: '5px 0 0',
+              lineHeight: '18px',
+              fontWeight: 500,
+            }}>
+            {isStore
+              ? 'Administra tu tienda, tus clientes y tus cuentas por cobrar.'
+              : 'Consulta tus fiados y movimientos de tu cuenta en tu tienda.'}
+          </p>
+        </div>
+
+        {isStore ? (
+          <Input
+            label="Correo electrónico"
+            value={email}
+            onChange={e => setEmail(e.target.value)}
+            type="email"
+            placeholder="tutienda@mail.com"
+            onKeyDown={e => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                passRef.current?.focus();
+              }
+            }}
+          />
+        ) : (
+          <Input
+            label="Número de identificación"
+            type="tel"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            value={document}
+            onChange={e => setDocument(e.target.value.replace(/[^0-9]/g, ''))}
+            placeholder="Tu cédula"
+            onKeyDown={e => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                passRef.current?.focus();
+              }
+            }}
+          />
+        )}
+
+        <Input
+          ref={passRef}
+          label="Contraseña"
+          value={password}
+          onChange={e => setPassword(e.target.value)}
+          type="password"
+          placeholder="••••••••"
+          onKeyDown={e => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              onLogin(cardRole);
+            }
+          }}
+        />
+
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: -6 }}>
+          <button
+            type="button"
+            onClick={() =>
+              navigate(
+                `/forgot-password?role=${cardRole}${
+                  !isStore && document.trim()
+                    ? `&document=${encodeURIComponent(document.trim())}`
+                    : isStore && email.trim()
+                    ? `&email=${encodeURIComponent(email.trim())}`
+                    : ''
+                }`,
+              )
+            }
+            style={{
+              background: 'none',
+              border: 'none',
+              padding: '4px 0',
+              color: Colors.primary,
+              fontSize: 13,
+              fontWeight: 600,
+              cursor: 'pointer',
+              textAlign: 'right',
+            }}>
+            ¿Olvidaste tu contraseña?
+          </button>
+        </div>
+
+        <Button
+          title={
+            loading
+              ? 'Entrando…'
+              : isStore
+              ? 'Entrar a mi tienda'
+              : 'Ver mis fiados'
+          }
+          onPress={() => onLogin(cardRole)}
+          disabled={loading}
+          leftElement={
+            loading ? (
+              <div
+                className="spinner"
+                style={{
+                  width: 18,
+                  height: 18,
+                  border: '2.5px solid rgba(255, 255, 255, 0.35)',
+                  borderTopColor: '#FFFFFF',
+                  borderRadius: '50%',
+                  animation: 'spin 0.8s linear infinite',
+                }}
+              />
+            ) : undefined
+          }
+        />
+
+        {/* Divisor */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 12,
+            margin: '8px 0',
+          }}>
+          <div style={{ flex: 1, height: 1, backgroundColor: Colors.border }} />
+          <span style={{ fontSize: 12, color: Colors.textMuted, fontWeight: 600 }}>
+            ¿Primera vez?
+          </span>
+          <div style={{ flex: 1, height: 1, backgroundColor: Colors.border }} />
+        </div>
+
+        <Button
+          title={
+            isStore
+              ? 'Crear mi tienda gratis'
+              : 'Activar mi cuenta de cliente'
+          }
+          variant="secondary"
+          onPress={() =>
+            navigate(isStore ? '/register' : '/customer-register')
+          }
+        />
+      </Card>
+    );
+  };
 
   return (
     <div
@@ -99,173 +310,48 @@ export function LoginScreen() {
         </div>
 
         {/* Selector de Rol con efecto Magnet */}
-        <MagnetRoleSwitch role={role} onChange={setRole} />
+        <MagnetRoleSwitch role={role} onChange={handleRoleChange} />
 
-        {/* Tarjeta de Formulario */}
-        <Card
+        {/* Tarjetas con scroll horizontal entre Cliente y Tendero */}
+        <style>{`.login-role-pager::-webkit-scrollbar { display: none; }`}</style>
+        <div
+          ref={pagerRef}
+          onScroll={handlePagerScroll}
+          className="login-role-pager"
           style={{
-            width: '100%',
-            padding: '24px 20px',
-            borderRadius: 24,
-            boxShadow: '0 8px 30px rgba(20, 32, 51, 0.08)',
+            width: 'calc(100% + 40px)',
+            margin: '-12px -20px -28px',
             display: 'flex',
-            flexDirection: 'column',
-            gap: 16,
+            overflowX: 'auto',
+            scrollSnapType: 'x mandatory',
+            WebkitOverflowScrolling: 'touch',
+            scrollbarWidth: 'none',
+            msOverflowStyle: 'none',
+            backgroundColor: 'transparent',
           }}>
-          <div style={{ textAlign: 'center', marginBottom: 2 }}>
-            <h2
-              style={{
-                fontSize: 19,
-                fontWeight: 800,
-                color: Colors.text,
-                margin: 0,
-                letterSpacing: '-0.3px',
-              }}>
-              {role === 'store' ? 'Acceso para tenderos' : 'Acceso para clientes'}
-            </h2>
-            <p
-              style={{
-                fontSize: 13,
-                color: Colors.textSecondary,
-                margin: '5px 0 0',
-                lineHeight: '18px',
-                fontWeight: 500,
-              }}>
-              {role === 'store'
-                ? 'Administra tu tienda, tus clientes y tus cuentas por cobrar.'
-                : 'Consulta tus fiados y movimientos de tu cuenta en tu tienda.'}
-            </p>
-          </div>
-
-          {role === 'store' ? (
-            <Input
-              label="Correo electrónico"
-              value={email}
-              onChange={e => setEmail(e.target.value)}
-              type="email"
-              placeholder="tutienda@mail.com"
-              onKeyDown={e => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  passwordInputRef.current?.focus();
-                }
-              }}
-            />
-          ) : (
-            <Input
-              label="Número de identificación"
-              type="tel"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              value={document}
-              onChange={e => setDocument(e.target.value.replace(/[^0-9]/g, ''))}
-              placeholder="Tu cédula"
-              onKeyDown={e => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  passwordInputRef.current?.focus();
-                }
-              }}
-            />
-          )}
-
-          <Input
-            ref={passwordInputRef}
-            label="Contraseña"
-            value={password}
-            onChange={e => setPassword(e.target.value)}
-            type="password"
-            placeholder="••••••••"
-            onKeyDown={e => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                onLogin();
-              }
-            }}
-          />
-
-          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: -6 }}>
-            <button
-              type="button"
-              onClick={() =>
-                navigate(
-                  `/forgot-password?role=${role}${
-                    role === 'customer' && document.trim()
-                      ? `&document=${encodeURIComponent(document.trim())}`
-                      : role === 'store' && email.trim()
-                      ? `&email=${encodeURIComponent(email.trim())}`
-                      : ''
-                  }`,
-                )
-              }
-              style={{
-                background: 'none',
-                border: 'none',
-                padding: '4px 0',
-                color: Colors.primary,
-                fontSize: 13,
-                fontWeight: 600,
-                cursor: 'pointer',
-                textAlign: 'right',
-              }}>
-              ¿Olvidaste tu contraseña?
-            </button>
-          </div>
-
-          <Button
-            title={
-              loading
-                ? 'Entrando…'
-                : role === 'store'
-                ? 'Entrar a mi tienda'
-                : 'Ver mis fiados'
-            }
-            onPress={onLogin}
-            disabled={loading}
-            leftElement={
-              loading ? (
-                <div
-                  className="spinner"
-                  style={{
-                    width: 18,
-                    height: 18,
-                    border: '2.5px solid rgba(255, 255, 255, 0.35)',
-                    borderTopColor: '#FFFFFF',
-                    borderRadius: '50%',
-                    animation: 'spin 0.8s linear infinite',
-                  }}
-                />
-              ) : undefined
-            }
-          />
-
-          {/* Divisor */}
           <div
             style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 12,
-              margin: '8px 0',
+              flex: '0 0 100%',
+              width: '100%',
+              scrollSnapAlign: 'start',
+              scrollSnapStop: 'always',
+              padding: '12px 20px 28px',
+              boxSizing: 'border-box',
             }}>
-            <div style={{ flex: 1, height: 1, backgroundColor: Colors.border }} />
-            <span style={{ fontSize: 12, color: Colors.textMuted, fontWeight: 600 }}>
-              ¿Primera vez?
-            </span>
-            <div style={{ flex: 1, height: 1, backgroundColor: Colors.border }} />
+            {renderRoleCard('customer')}
           </div>
-
-          <Button
-            title={
-              role === 'store'
-                ? 'Crear mi tienda gratis'
-                : 'Activar mi cuenta de cliente'
-            }
-            variant="secondary"
-            onPress={() =>
-              navigate(role === 'store' ? '/register' : '/customer-register')
-            }
-          />
-        </Card>
+          <div
+            style={{
+              flex: '0 0 100%',
+              width: '100%',
+              scrollSnapAlign: 'start',
+              scrollSnapStop: 'always',
+              padding: '12px 20px 28px',
+              boxSizing: 'border-box',
+            }}>
+            {renderRoleCard('store')}
+          </div>
+        </div>
       </div>
 
       {/* Footer de confianza y versión */}

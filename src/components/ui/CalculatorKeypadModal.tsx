@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { IoBackspaceOutline, IoClose, IoCalculatorOutline } from 'react-icons/io5';
 import { Colors, Radius } from '../../theme';
 import { FormatMoney } from '../../utils/format';
@@ -131,7 +132,7 @@ export function CalculatorKeypadModal({
     setExpr(prev => (prev === '0' ? key : prev + key));
   };
 
-  return (
+  return createPortal(
     <div
       onClick={e => {
         if (e.target === e.currentTarget) onClose();
@@ -144,7 +145,7 @@ export function CalculatorKeypadModal({
         display: 'flex',
         alignItems: 'flex-end',
         justifyContent: 'center',
-        zIndex: 13000,
+        zIndex: 100050,
         padding: '16px 12px',
       }}>
       <div
@@ -281,6 +282,7 @@ export function CalculatorKeypadModal({
           Aplicar {FormatMoney(Math.round(result))}
         </button>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

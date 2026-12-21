@@ -31,7 +31,7 @@ const TABS: TabItem[] = [
     icon: focused => (focused ? <IoPeople size={22} /> : <IoPeopleOutline size={22} />),
   },
   {
-    name: 'Estadísticas',
+    name: 'Finanzas',
     path: '/stats',
     icon: focused => (focused ? <IoStatsChart size={22} /> : <IoStatsChartOutline size={22} />),
   },

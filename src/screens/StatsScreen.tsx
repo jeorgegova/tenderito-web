@@ -27,6 +27,7 @@ import { Button } from '../components/ui/Button';
 import { Header } from '../components/ui/Header';
 import { DynamicBrandCurves } from '../components/ui/DynamicBrandCurves';
 import { MagnetFilterBar, type MagnetFilterOption } from '../components/ui/MagnetFilterBar';
+import { FinancesTab } from '../components/ui/FinancesTab';
 import { fetchCustomers } from '../services/customers';
 import { useStore } from '../store/useStore';
 import {
@@ -62,6 +63,7 @@ export function StatsScreen() {
   const [showCustomerPicker, setShowCustomerPicker] = useState(false);
   const [customerSearchTerm, setCustomerSearchTerm] = useState('');
   const [quickFilter, setQuickFilter] = useState<QuickFilter>('all');
+  const [financeSection, setFinanceSection] = useState<'cashflow' | 'fiados'>('cashflow');
   const [listSearch, setListSearch] = useState('');
 
   const activePreset = DATE_PRESETS[preset];
@@ -171,7 +173,7 @@ export function StatsScreen() {
       }}>
       <DynamicBrandCurves position="bottom-right" />
 
-      <Header title="Estadísticas" subtitle="Así va tu negocio y tus clientes" showCurve />
+      <Header title="Finanzas" subtitle="Control de ingresos, gastos y fiados" showCurve />
 
       <div
         style={{
@@ -186,6 +188,19 @@ export function StatsScreen() {
           width: '100%',
           boxSizing: 'border-box',
         }}>
+        <MagnetFilterBar
+          options={[
+            { key: 'cashflow', label: 'Ingresos y Gastos' },
+            { key: 'fiados', label: 'Estadísticas de fiados' },
+          ]}
+          selectedKey={financeSection}
+          onSelect={k => setFinanceSection(k as 'cashflow' | 'fiados')}
+        />
+
+        {financeSection === 'cashflow' ? (
+          <FinancesTab />
+        ) : (
+          <>
 
         {!stats && isLoading ? (
           <Card style={{ textAlign: 'center', padding: 32 }}>
@@ -1041,6 +1056,8 @@ export function StatsScreen() {
                 )}
               </div>
             </div>
+          </>
+        )}
           </>
         )}
       </div>
