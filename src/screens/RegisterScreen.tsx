@@ -1,6 +1,6 @@
-import { useState, useRef, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { IoArrowBack, IoStorefrontOutline } from 'react-icons/io5';
+import { useState, useRef, useMemo, useEffect, useCallback } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { IoArrowBack, IoStorefrontOutline, IoCheckmarkCircle } from 'react-icons/io5';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { DynamicBrandCurves } from '../components/ui/DynamicBrandCurves';
@@ -8,17 +8,24 @@ import { Input } from '../components/ui/Input';
 import { PrivacyPolicyConsent } from '../components/ui/PrivacyPolicyConsent';
 import { showAlert } from '../components/ui/AlertModal';
 import { supabase } from '../lib/supabase';
+import { validateReferralCode, registerStoreReferral } from '../services/referrals';
 import { Colors } from '../theme';
 import nuevoLogo from '../assets/NuevoLogo.png';
 
 export function RegisterScreen() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const initialRef = (searchParams.get('ref') || '').trim().toUpperCase();
+
   const [storeName, setStoreName] = useState('');
   const [phone, setPhone] = useState('');
   const [merchantName, setMerchantName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [referralCode, setReferralCode] = useState(initialRef);
+  const [referralStatus, setReferralStatus] = useState<'idle' | 'checking' | 'valid' | 'invalid'>('idle');
+  const [referralMessage, setReferralMessage] = useState<string | null>(null);
   const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
   const [loading, setLoading] = useState(false);
 
@@ -30,6 +37,33 @@ export function RegisterScreen() {
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const confirmPasswordRef = useRef<HTMLInputElement>(null);
+  const referralRef = useRef<HTMLInputElement>(null);
+
+  const checkReferralCode = useCallback(async (codeToCheck: string): Promise<boolean> => {
+    const trimmed = codeToCheck.trim().toUpperCase();
+    if (!trimmed) {
+      setReferralStatus('idle');
+      setReferralMessage(null);
+      return true;
+    }
+    setReferralStatus('checking');
+    setReferralMessage(null);
+    const res = await validateReferralCode(trimmed);
+    if (res.valid) {
+      setReferralStatus('valid');
+      setReferralMessage(res.message || 'Código de referido válido');
+      return true;
+    }
+    setReferralStatus('invalid');
+    setReferralMessage(res.message || 'Código de referido no válido o inactivo');
+    return false;
+  }, []);
+
+  useEffect(() => {
+    if (initialRef) {
+      checkReferralCode(initialRef);
+    }
+  }, [initialRef, checkReferralCode]);
 
   const errors = useMemo(() => {
     const errs: Record<string, string> = {};
@@ -114,6 +148,18 @@ export function RegisterScreen() {
       });
     }
 
+    const trimmedReferral = referralCode.trim().toUpperCase();
+    if (trimmedReferral && referralStatus !== 'valid') {
+      const isValidRef = await checkReferralCode(trimmedReferral);
+      if (!isValidRef) {
+        return showAlert({
+          title: 'Código de referido no válido',
+          message: 'El código de referido ingresado no es válido o está inactivo. Corrígelo o déjalo vacío para continuar.',
+          type: 'warning',
+        });
+      }
+    }
+
     setLoading(true);
     const cleanPhone = phone.replace(/[^0-9]/g, '');
     const { data, error } = await supabase.auth.signUp({
@@ -154,6 +200,22 @@ export function RegisterScreen() {
           .update({ phone: cleanPhone })
           .eq('owner_id', data.user.id);
       } catch (_sErr) {}
+
+      if (trimmedReferral) {
+        try {
+          const { data: storeRow } = await supabase
+            .from('stores')
+            .select('id')
+            .eq('owner_id', data.user.id)
+            .order('created_at', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+
+          if (storeRow?.id) {
+            await registerStoreReferral(storeRow.id, trimmedReferral);
+          }
+        } catch (_rErr) {}
+      }
     }
 
     setLoading(false);
@@ -353,10 +415,60 @@ export function RegisterScreen() {
             onKeyDown={e => {
               if (e.key === 'Enter') {
                 e.preventDefault();
-                onRegister();
+                referralRef.current?.focus();
               }
             }}
           />
+
+          <div>
+            <Input
+              ref={referralRef}
+              label="Código de referido (opcional)"
+              value={referralCode}
+              onChange={e => {
+                setReferralCode(e.target.value.toUpperCase());
+                setReferralStatus('idle');
+                setReferralMessage(null);
+              }}
+              onBlur={() => {
+                if (referralCode.trim()) {
+                  checkReferralCode(referralCode);
+                }
+              }}
+              error={
+                referralStatus === 'invalid'
+                  ? referralMessage || 'Código de referido no válido o inactivo'
+                  : undefined
+              }
+              placeholder="Ej. TND-482910"
+              onKeyDown={e => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  onRegister();
+                }
+              }}
+            />
+            {referralStatus === 'checking' && (
+              <div style={{ fontSize: 12, color: Colors.textSecondary, marginTop: 4, fontWeight: 600 }}>
+                Validando código de referido…
+              </div>
+            )}
+            {referralStatus === 'valid' && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  fontSize: 12,
+                  color: '#16A34A',
+                  marginTop: 4,
+                  fontWeight: 700,
+                }}>
+                <IoCheckmarkCircle size={15} />
+                <span>{referralMessage || 'Código de referido válido'}</span>
+              </div>
+            )}
+          </div>
 
           <PrivacyPolicyConsent
             accepted={acceptedPrivacy}
