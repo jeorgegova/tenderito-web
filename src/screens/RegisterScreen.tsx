@@ -12,10 +12,25 @@ import { validateReferralCode, registerStoreReferral } from '../services/referra
 import { Colors } from '../theme';
 import nuevoLogo from '../assets/NuevoLogo.png';
 
+const PENDING_REFERRAL_KEY = 'pending_referral_code';
+
 export function RegisterScreen() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const initialRef = (searchParams.get('ref') || '').trim().toUpperCase();
+  const urlRef = (searchParams.get('ref') || '').trim().toUpperCase();
+  const [initialRef] = useState(() => {
+    if (urlRef) {
+      try {
+        window.localStorage.setItem(PENDING_REFERRAL_KEY, urlRef);
+      } catch {}
+      return urlRef;
+    }
+    try {
+      return (window.localStorage.getItem(PENDING_REFERRAL_KEY) || '').trim().toUpperCase();
+    } catch {
+      return '';
+    }
+  });
 
   const [storeName, setStoreName] = useState('');
   const [phone, setPhone] = useState('');
@@ -60,10 +75,16 @@ export function RegisterScreen() {
   }, []);
 
   useEffect(() => {
-    if (initialRef) {
+    if (urlRef) {
+      try {
+        window.localStorage.setItem(PENDING_REFERRAL_KEY, urlRef);
+      } catch {}
+      setReferralCode(urlRef);
+      checkReferralCode(urlRef);
+    } else if (initialRef) {
       checkReferralCode(initialRef);
     }
-  }, [initialRef, checkReferralCode]);
+  }, [urlRef, initialRef, checkReferralCode]);
 
   const errors = useMemo(() => {
     const errs: Record<string, string> = {};
@@ -216,6 +237,10 @@ export function RegisterScreen() {
           }
         } catch (_rErr) {}
       }
+
+      try {
+        window.localStorage.removeItem(PENDING_REFERRAL_KEY);
+      } catch {}
     }
 
     setLoading(false);

@@ -1,4 +1,5 @@
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Colors } from '../theme';
 import { MainLayout } from '../components/MainLayout';
@@ -22,8 +23,28 @@ import { NewPaymentScreen } from '../screens/NewPaymentScreen';
 import { CustomerHomeScreen } from '../screens/CustomerHomeScreen';
 import { QrRedirectScreen } from '../screens/QrRedirectScreen';
 
+const PENDING_REFERRAL_KEY = 'pending_referral_code';
+
+function RegistroRedirect() {
+  const { search } = useLocation();
+  return <Navigate to={`/register${search}`} replace />;
+}
+
 export function RootNavigator() {
   const { isLoading, isAuthenticated, userType } = useAuth();
+  const location = useLocation();
+
+  useEffect(() => {
+    const refParam = new URLSearchParams(location.search).get('ref');
+    if (refParam) {
+      const normalized = refParam.trim().toUpperCase();
+      if (normalized) {
+        try {
+          window.localStorage.setItem(PENDING_REFERRAL_KEY, normalized);
+        } catch {}
+      }
+    }
+  }, [location.search]);
 
   if (isLoading) {
     return (
@@ -61,6 +82,7 @@ export function RootNavigator() {
         <Route path="/" element={<LoginScreen />} />
         <Route path="/login" element={<LoginScreen />} />
         <Route path="/register" element={<RegisterScreen />} />
+        <Route path="/registro" element={<RegistroRedirect />} />
         <Route path="/customer-register" element={<CustomerRegisterScreen />} />
         <Route path="/forgot-password" element={<ForgotPasswordScreen />} />
         <Route path="/reset-password" element={<ResetPasswordScreen />} />
