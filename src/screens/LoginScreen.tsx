@@ -13,7 +13,16 @@ import { MagnetRoleSwitch } from '../components/ui/MagnetRoleSwitch';
 import { showAlert } from '../components/ui/AlertModal';
 import { supabase } from '../lib/supabase';
 import { customerAuthEmail } from '../lib/customerAuth';
-import { EXPLICIT_LOGOUT_STORAGE_KEY } from '../services/sessionPersistence';
+import {
+  EXPLICIT_LOGOUT_STORAGE_KEY,
+  markExplicitLogout,
+  resolveUserType,
+} from '../services/sessionPersistence';
+import {
+  isStoreInactive,
+  resetInactiveStoreNotification,
+  showInactiveStoreAlert,
+} from '../services/storeStatus';
 import { Colors, Radius } from '../theme';
 import { getSupportWhatsApp } from '../services/plans';
 import { getAppVersion } from '../services/deviceService';
@@ -25,9 +34,10 @@ export function LoginScreen() {
   const [searchParams] = useSearchParams();
   const initialRole = (searchParams.get('role') as 'store' | 'customer') || 'customer';
   const initialDoc = searchParams.get('document') || '';
+  const initialEmail = searchParams.get('email') || '';
 
   const [role, setRole] = useState<'store' | 'customer'>(initialRole);
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(initialEmail);
   const [document, setDocument] = useState(initialDoc);
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -82,25 +92,39 @@ export function LoginScreen() {
     }
 
     setLoading(true);
+    resetInactiveStoreNotification();
     try {
       if (typeof window !== 'undefined' && window.localStorage) {
         window.localStorage.setItem(EXPLICIT_LOGOUT_STORAGE_KEY, 'false');
       }
     } catch {}
 
-    const { error } = await supabase.auth.signInWithPassword({
+    const { data, error } = await supabase.auth.signInWithPassword({
       email: targetRole === 'store' ? email.trim() : customerAuthEmail(document),
       password,
     });
-    setLoading(false);
 
     if (error) {
+      setLoading(false);
       return showAlert({
         title: 'No pudimos entrar',
         message: 'Verifica tu correo y contraseña.',
         type: 'destructive',
       });
     }
+
+    if (targetRole === 'store' && data?.user && resolveUserType(data.user) === 'store') {
+      const inactive = await isStoreInactive(data.user.id);
+      if (inactive) {
+        await markExplicitLogout();
+        await supabase.auth.signOut().catch(() => {});
+        setLoading(false);
+        showInactiveStoreAlert();
+        return;
+      }
+    }
+
+    setLoading(false);
   }
 
   const renderRoleCard = (cardRole: 'customer' | 'store') => {

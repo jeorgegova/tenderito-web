@@ -9,8 +9,11 @@ import React, {
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import { performLogout } from '../lib/session';
+import { queryClient } from '../lib/queryClient';
+import { useStore } from '../store/useStore';
 import { handleUserSessionSwitch } from '../services/accountSync';
 import { showAlert } from '../components/ui/AlertModal';
+import { isStoreInactive, showInactiveStoreAlert } from '../services/storeStatus';
 import {
   saveOfflineSession,
   markExplicitLogout,
@@ -110,6 +113,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   });
 
   const sessionExpiredNotifiedRef = useRef(false);
+  const userRef = useRef<User | null>(user);
+  const userTypeRef = useRef<UserType | null>(userType);
+
+  useEffect(() => {
+    userRef.current = user;
+    userTypeRef.current = userType;
+  }, [user, userType]);
+
+  const handleInactiveStore = useCallback(async () => {
+    await markExplicitLogout();
+    setSession(null);
+    setUser(null);
+    setUserType(null);
+    setIsLoading(false);
+    try {
+      await supabase.auth.signOut({ scope: 'local' });
+    } catch {}
+    try {
+      queryClient.clear();
+      useStore.getState().setProfile(null);
+      useStore.getState().setCustomerSearch('');
+    } catch {}
+    showInactiveStoreAlert();
+  }, []);
 
   const notifySessionExpired = useCallback(async () => {
     await markExplicitLogout();
@@ -130,6 +157,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (nextSession?.user) {
       const currentUser = nextSession.user;
       const type = resolveUserType(currentUser);
+
+      // Bloquear acceso a tiendas inactivas ANTES de actualizar estado o guardar sesión offline
+      if (type === 'store' && currentUser.id) {
+        const inactive = await isStoreInactive(currentUser.id);
+        if (inactive) {
+          await handleInactiveStore();
+          return;
+        }
+      }
 
       // Actualizar estado de sesión de inmediato para que la UI no quede bloqueada
       setSession(nextSession);
@@ -335,6 +371,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
         supabase.auth.startAutoRefresh();
+        const activeUser = userRef.current;
+        if (activeUser?.id && userTypeRef.current === 'store') {
+          isStoreInactive(activeUser.id)
+            .then(inactive => {
+              if (inactive && mounted) {
+                handleInactiveStore();
+              }
+            })
+            .catch(() => {});
+        }
       } else {
         supabase.auth.stopAutoRefresh();
       }
@@ -347,7 +393,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       subscription.unsubscribe();
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [applySession]);
+  }, [applySession, handleInactiveStore]);
 
   const signOut = useCallback(async () => {
     await markExplicitLogout();

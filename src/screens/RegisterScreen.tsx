@@ -8,6 +8,7 @@ import { Input } from '../components/ui/Input';
 import { PrivacyPolicyConsent } from '../components/ui/PrivacyPolicyConsent';
 import { showAlert } from '../components/ui/AlertModal';
 import { supabase } from '../lib/supabase';
+import { getFriendlySignUpError, EMAIL_ALREADY_REGISTERED_MESSAGE } from '../lib/authErrors';
 import { validateReferralCode, registerStoreReferral } from '../services/referrals';
 import { Colors } from '../theme';
 import nuevoLogo from '../assets/NuevoLogo.png';
@@ -183,8 +184,9 @@ export function RegisterScreen() {
 
     setLoading(true);
     const cleanPhone = phone.replace(/[^0-9]/g, '');
+    const cleanEmail = email.trim();
     const { data, error } = await supabase.auth.signUp({
-      email: email.trim(),
+      email: cleanEmail,
       password,
       options: {
         data: {
@@ -197,11 +199,46 @@ export function RegisterScreen() {
       },
     });
 
-    if (error || !data.user) {
+    const isDuplicateIdentity =
+      !error &&
+      data.user &&
+      Array.isArray(data.user.identities) &&
+      data.user.identities.length === 0;
+
+    if (error || !data.user || isDuplicateIdentity) {
       setLoading(false);
+      const friendly = isDuplicateIdentity
+        ? { message: EMAIL_ALREADY_REGISTERED_MESSAGE, isAlreadyRegistered: true }
+        : getFriendlySignUpError(error?.message);
+
+      if (friendly.isAlreadyRegistered) {
+        return showAlert({
+          title: 'Correo ya registrado',
+          message: friendly.message,
+          type: 'info',
+          buttons: [
+            {
+              text: 'Iniciar sesión',
+              onPress: () =>
+                navigate(
+                  `/login?role=store&email=${encodeURIComponent(cleanEmail)}`,
+                ),
+            },
+            {
+              text: 'Recuperar contraseña',
+              onPress: () =>
+                navigate(
+                  `/forgot-password?role=store&email=${encodeURIComponent(cleanEmail)}`,
+                ),
+            },
+            { text: 'Cerrar', style: 'cancel' },
+          ],
+        });
+      }
+
       return showAlert({
-        title: 'Error',
-        message: error?.message ?? 'No se pudo registrar',
+        title: 'No se pudo registrar',
+        message: friendly.message,
         type: 'destructive',
       });
     }
