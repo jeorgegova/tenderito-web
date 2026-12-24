@@ -15,6 +15,7 @@ import {
   IoTime,
   IoPencilOutline,
   IoWalletOutline,
+  IoTrashOutline,
 } from 'react-icons/io5';
 import { NotificationSettingsModal } from '../components/ui/NotificationSettingsModal';
 import { EditStoreModal } from '../components/ui/EditStoreModal';
@@ -24,7 +25,7 @@ import { Header } from '../components/ui/Header';
 import { DynamicBrandCurves } from '../components/ui/DynamicBrandCurves';
 import { showAlert } from '../components/ui/AlertModal';
 import { supabase } from '../lib/supabase';
-import { confirmLogout } from '../lib/session';
+import { confirmLogout, confirmClearDataAndLogout } from '../lib/session';
 import { useStore } from '../store/useStore';
 import { Colors } from '../theme';
 import {
@@ -816,8 +817,8 @@ export function ProfileScreen() {
           </button>
         </Card>
 
-        {/* Cerrar sesión */}
-        <div style={{ marginTop: 12 }}>
+        {/* Cerrar sesión y limpiar datos */}
+        <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
           <Button
             title="Cerrar sesión"
             variant="ghost"
@@ -825,6 +826,26 @@ export function ProfileScreen() {
             onPress={() => confirmLogout()}
             icon={<IoLogOutOutline size={20} color={Colors.destructive} />}
           />
+          <button
+            type="button"
+            onClick={() => confirmClearDataAndLogout()}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 6,
+              background: '#FEF2F2',
+              border: '1px solid #FECACA',
+              borderRadius: 12,
+              padding: '10px 16px',
+              color: Colors.destructive,
+              fontSize: 13,
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}>
+            <IoTrashOutline size={16} color={Colors.destructive} />
+            Limpiar datos y caché
+          </button>
         </div>
 
         {/* Contactar con soporte */}

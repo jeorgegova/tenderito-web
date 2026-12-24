@@ -35,6 +35,7 @@ import {
   IoBookOutline,
   IoSparkles,
   IoCardOutline,
+  IoTrashOutline,
 } from 'react-icons/io5';
 import { CustomerTransferModal } from '../components/ui/CustomerTransferModal';
 import { MovementDetailModal } from '../components/ui/MovementDetailModal';
@@ -46,7 +47,7 @@ import { AnimatedMoney } from '../components/ui/AnimatedMoney';
 import { DynamicBrandCurves } from '../components/ui/DynamicBrandCurves';
 import { MagnetFilterBar } from '../components/ui/MagnetFilterBar';
 import { showAlert } from '../utils/alert';
-import { confirmLogout, CUSTOMER_LOGOUT_MESSAGE } from '../lib/session';
+import { confirmLogout, confirmClearDataAndLogout, CUSTOMER_LOGOUT_MESSAGE } from '../lib/session';
 import { fetchCustomerPortal, fetchCustomerMonthlyCounts } from '../services/customerPortal';
 import { setupRealtimeCustomerAlerts } from '../services/notificationService';
 import { NotificationSettingsModal } from '../components/ui/NotificationSettingsModal';
@@ -2541,7 +2542,7 @@ export function CustomerHomeScreen() {
             </Card>
           )}
 
-        {/* Botón inferior de cerrar sesión */}
+        {/* Botón inferior de cerrar sesión y limpiar datos */}
         <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
           <Button
             title="Cerrar sesión"
@@ -2549,6 +2550,25 @@ export function CustomerHomeScreen() {
             onPress={handleLogout}
             style={{ padding: '8px 20px' }}
           />
+          <button
+            type="button"
+            onClick={() => confirmClearDataAndLogout()}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              background: '#FEF2F2',
+              border: '1px solid #FECACA',
+              borderRadius: 10,
+              padding: '8px 16px',
+              color: Colors.destructive,
+              fontSize: 12.5,
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}>
+            <IoTrashOutline size={15} color={Colors.destructive} />
+            Limpiar datos y caché
+          </button>
           <button
             type="button"
             onClick={() => {
